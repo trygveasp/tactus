@@ -29,64 +29,21 @@ task_env = {
 
 class Odb1():
 
-    def __init__(self, wdir,
-                 odb_base,
-                 basetime,
-                 npools,
-                 odb_io_method=4,
-                 filesize=128,
-                 bator_window_len=180,
-                 bator_window_shift=-90,
-                 bator_slot_len=0,
-                 bator_center_len=0,
-                 bator_nbslot=1,
-                 merge_odb_direct=0,
-                 obstype=None):
+    def __init__(
+            self,
+            wdir,
+            odb_base,
+            basetime,
+            npools,
+            odb1_env,
+            obstype=None
+        ):
 
-        odb_env = {
-            'TO_ODB_ECMWF': '0',
-            'TO_ODB_SWAPOUT': '0',
-            'ODB_DEBUG': '0',
-            'ODB_CTX_DEBUG': '0',
-            'ODB_REPRODUCIBLE_SEQNO': '2',
-            'ODB_STATIC_LINKING': '1',
-            'ODB_ECMA_CREATE_POOLMASK': '1',
-            'ODB_TRACE_FILE': 'List_odb',
-            'TO_ODB_DEBUG': '0',
-            'ODB_TRACE_PROC': '0',
-            'ODB_CCMA_CREATE_DIRECT': '1',
-            'ODB_CCMA_CREATE_POOLMASK': '1',
-        }
-        rte = arch_env.copy()
-        rte.update(odb_env)
-        rte.update(task_env)
-        rte.update({
-            'BATOR_WINDOW_LEN': str(bator_window_len),
-            'BATOR_WINDOW_SHIFT': str(bator_window_shift),
-            'BATOR_SLOT_LEN': str(bator_slot_len),
-            'BATOR_CENTER_LEN': str(bator_center_len),
-            'BATOR_NBSLOT': str(bator_nbslot),
-            'ODB_SRCPATH_ECMA': f"{wdir}/ECMA",
-            'ODB_DATAPATH_ECMA': f"{wdir}/ECMA",
-            'ODB_SRCPATH_CCMA': f"{wdir}/CCMA",
-            'ODB_DATAPATH_CCMA': f"{wdir}/CCMA",
-            'ODB_ECMA_POOLMASK_FILE': f"{wdir}/ECMA/ECMA.poolmask",
-            'ODB_CCMA_POOLMASK_FILE': f"{wdir}/CCMA/CCMA.poolmask",
-            'ODB_SRCPATH_RSTBIAS': f"{wdir}/{odb_base}",
-            'SWAPP_ODB_IOASSIGN': f"{wdir}/{odb_base}/IOASSIGN",
-            'ODB_IO_METHOD': f"{odb_io_method}",
-            'ODB_IO_FILESIZE': f"{filesize}",
-            'ODB_IO_GRPSIZE': f"{npools}",
-
-            'ODB_ANALYSIS_DATE': f"{basetime.strftime('%Y%m%d')}",
-            'ODB_ANALYSIS_TIME': f"{basetime.strftime('%H%M%S')}",
-            'TIME_INIT_YYYYMMDD': f"{basetime.strftime('%Y%m%d')}",
-            'TIME_INIT_HHMMSS': f"{basetime.strftime('%H%M%S')}",
-            'ODB_CMA': f"{odb_base}",
-            'ODB_MERGEODB_DIRECT': f"{merge_odb_direct}",
-        })
-        self.rte = rte
-        self.base = "ECMA"
+        odb_env = {}
+        for key, val in odb1_env.items():
+            odb_env[key.upper()] = str(val)
+        self.rte = odb_env
+        self.base = odb_base
         self.npools = npools
         self.obstype = obstype
         self.basetime = basetime
@@ -126,26 +83,27 @@ class Odb1():
 
 class Bator(Odb1):
 
-    def __init__(self,
-                 obstype,
-                 wdir,
-                 odb_base,
-                 basetime,
-                 npools,
-                 window_len=180,
-                 window_shift=-90,
-                 slot_len=0,
-                 center_len=0,
-                 nbslot=1,
-                 lamflag=True):
+    def __init__(
+            self,
+            obstype,
+            wdir,
+            odb_base,
+            basetime,
+            npools,
+            odb1_env,
+            lamflag=True
+        ):
 
         self.obstype = obstype
         self.lamflag = lamflag
-        Odb1.__init__(self, wdir, odb_base, basetime, npools, bator_window_len=window_len,
-                      bator_window_shift=window_shift,
-                      bator_slot_len=slot_len,
-                      bator_nbslot=nbslot,
-                      bator_center_len=center_len)
+        Odb1.__init__(
+            self,
+            wdir,
+            odb_base,
+            basetime,
+            npools,
+            odb1_env
+        )
 
     def execute(self, batch, binary, wrapper=""):
 
@@ -240,16 +198,41 @@ class Bator(Odb1):
             )
 
     def archive(self):
+        """Archive the ECMA output directory to the Bator scratch area."""
         # --- archive output ---
 
         # TODO archive path
-        #out_dir = os.path.join(
+        # out_dir = os.path.join(
         #    self.da_scratch, yyyy, mm, dd, rr, "bator", self.bator.obstype
-        #)
-        #tactusmakedirs(out_dir)
-        #if os.path.isdir(ecma_out):
-        #    dst = os.path.join(out_dir, ecma_out)
-        #    if os.path.exists(dst):
-        #        shutil.rmtree(dst, ignore_errors=True)
-        #    shutil.copytree(ecma_out, dst, symlinks=True)
+        # )
+        # tactusmakedirs(out_dir)
+        # if os.path.isdir(ecma_out):
+        #     dst = os.path.join(out_dir, ecma_out)
+        #     if os.path.exists(dst):
+        #         shutil.rmtree(dst, ignore_errors=True)
+        #     shutil.copytree(ecma_out, dst, symlinks=True)
         #     logger.info("Bator: archived {} to {}", ecma_out, out_dir)
+
+
+class BatorFromConfig(Bator):
+    """_summary_
+
+    Args:
+        Bator (_type_): _description_
+    """
+    def __init__(self, config, obstype, odb_base="ECMA"):
+
+        basetime = config["general.times.basetime"]
+        wdir = config.get("da.wdir")
+        nbpools = config.get("da.nbpool", 12)
+        odb1_env = config.get("da.bator.odb1_env", {})
+        Bator.__init__(
+            self,
+            obstype,
+            wdir,
+            odb_base,
+            basetime,
+            nbpools,
+            odb1_env,
+            lamflag=True
+        )
