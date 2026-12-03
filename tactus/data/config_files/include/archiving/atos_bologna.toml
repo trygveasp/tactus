@@ -6,11 +6,6 @@
   pattern = "GRIBPF*"
 
 [archiving.hour.copy.config]
-  active = true
-  inpath = ""
-  newname = "config.toml"
-  outpath = "@ARCHIVE@"
-  pattern = "@CONFIG@"
 
 [archiving.hour.ecfs.config]
   active = true
@@ -47,12 +42,6 @@
   inpath = "@SQLITE_PATH@"
   outpath = "sqlite/@MEMBER_STR@"
   pattern = "*"
-
-[archiving.hour.scp.lumi_grib2]
-  active = false
-  inpath = "@ARCHIVE@"
-  outpath = "lumi_transfer:@SCRATCH@/@USER@_atos_@CASE@/archive/@ARCHIVE_TIMESTAMP@/@MEMBER_STR@"
-  pattern = "GRIBPF*"
 
 [archiving.hourlogs.ecfs.logs]
   active = true

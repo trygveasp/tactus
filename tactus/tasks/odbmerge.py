@@ -1,13 +1,16 @@
 """ODB merge task — merges per-obstype ECMA subbases into a single ECMA database.
+
 Uses the SHUFFLE binary and merge_ioassign.
 
 """
-import datetime
+
 import os
+import shlex
 import shutil
 
-from ..datetime_utils import as_datetime
+from ..datetime_utils import as_datetime, split_date
 from ..logs import logger
+from ..obs_utils import Observations, odb_io_env
 from ..os_utils import tactusmakedirs
 from .base import Task
 from .batch import BatchJob
@@ -28,48 +31,38 @@ class OdbMerge(Task):
         """
         Task.__init__(self, config, __class__.__name__)
         self.basetime = as_datetime(config["general.times.basetime"])
-        self.da_scratch = self.platform.substitute(config["da.scratch"])
-        # family1 determines output archive subdirectory name
-        self.family1 = os.environ.get("DA_STREAM", "3dvar")
-        self.nbpool = config.get("da.nbpool", 12)
-        self.bator_window_len = config.get("da.bator_window_len", 180)
-        self.bator_window_shift = config.get("da.bator_window_shift", -90)
-        # Only merge subbases that belong to this stream's obs type list.
-        if self.family1 == "surface":
-            self.obs_types = set(config.get("da.obs_types_surface", ["synop", "synop_1"]))
-        else:
-            self.obs_types = set(config.get("da.obs_types_3dvar", [
-                "synop", "synop_1", "gpssol", "amdr", "geowind", "hrwind",
-                "temp", "wp", "seviri", "amsua", "amsub", "iasi", "ascat",
-            ]))
+        self.da_scratch = config["da.scratch"]
+
+        self.obs = Observations(config)
         logger.debug(
             "Constructed OdbMerge task for family={} obs_types={}",
-            self.family1, sorted(self.obs_types),
+            self.obs.family,
+            sorted(self.obs.obs_types),
         )
 
     def execute(self):
         """Merge BATOR subbases and archive merged ECMA ODB."""
-        yyyy = self.basetime.strftime("%Y")
-        mm = self.basetime.strftime("%m")
-        dd = self.basetime.strftime("%d")
-        rr = self.basetime.strftime("%H")
-        ymdrr = f"{yyyy}{mm}{dd}{rr}"
-
-        bator_base_dir = os.path.join(self.da_scratch, yyyy, mm, dd, rr, "bator")
-
+        (yyyy, mm, dd, hh) = split_date(self.basetime)
+        bator_base_dir = self.platform.substitute(
+            os.path.join(self.da_scratch, self.obs.family, "odb")
+        )
         # --- locate binaries ---
         shuffle_bin = self.get_binary("shuffle")
+        if not os.access(shuffle_bin, os.X_OK):
+            shuffle_bin = self.get_binary("shuffle.x")
         bin_dir = os.path.dirname(shuffle_bin)
         for binary in ["shuffle", "ioassign", "merge_ioassign", "create_ioassign"]:
             src = os.path.join(bin_dir, binary)
-            if os.path.isfile(src) and not os.path.lexists(binary):
+            if not os.access(src, os.X_OK):
+                src = os.path.join(bin_dir, binary + ".x")
+            if os.access(src, os.X_OK) and not os.path.lexists(binary):
                 os.symlink(src, binary)
 
         # --- collect available BATOR subbases for this stream ---
         bases_to_merge = []
         if os.path.isdir(bator_base_dir):
             for obstype in sorted(os.listdir(bator_base_dir)):
-                if obstype not in self.obs_types:
+                if obstype not in self.obs.obs_types:
                     continue
                 ecma_src = os.path.join(bator_base_dir, obstype, f"ECMA.{obstype}")
                 if os.path.isdir(ecma_src):
@@ -80,8 +73,8 @@ class OdbMerge(Task):
                             "OdbMerge: skipping empty subbase {} (no ECMA.dd)", obstype
                         )
                         continue
-                    if not os.path.lexists(f"ECMA.{obstype}"):
-                        os.symlink(ecma_src, f"ECMA.{obstype}")
+                    if not os.path.isdir(f"ECMA.{obstype}"):
+                        shutil.copytree(ecma_src, f"ECMA.{obstype}")
                     bases_to_merge.append(obstype)
 
         if not bases_to_merge:
@@ -136,22 +129,21 @@ class OdbMerge(Task):
         BatchJob(rte, wrapper="").run(merge_cmd)  # serial, no MPI
 
         # ficdate: window around basetime using config window parameters
-        nproc = int(os.environ.get("NPROC", "1"))
-        na = self.nbpool
-        bt = self.basetime
-        datemin = (
-            bt + datetime.timedelta(minutes=self.bator_window_shift)
-        ).strftime("%Y%m%d%H%M") + "00"
+        datemin = (self.basetime + self.obs.bator_window_shift).strftime("%Y%m%d%H%M%S")
         datemax = (
-            bt + datetime.timedelta(
-                minutes=self.bator_window_shift + self.bator_window_len
-            )
-        ).strftime("%Y%m%d%H%M") + "00"
+            self.basetime + self.obs.bator_window_shift + self.obs.bator_window_len
+        ).strftime("%Y%m%d%H%M%S")
         with open("ficdate", "w") as fh:
             fh.write(f"{datemin}\n{datemax}\n")
 
-        shuffle_cmd = f"./shuffle -iECMA -oECMA -b{nproc} -a{na}"
-        BatchJob(rte, wrapper=self.platform.substitute(self.wrapper)).run(shuffle_cmd)
+        # -b1: BATOR always runs as a single process regardless of NPROC.
+        # NPROC (= da.da_stream.nbpool for upper air) determines how many shuffle MPI
+        # tasks srun launches, which sets the number of output pool files.
+        shuffle_bin_cmd = f"./shuffle -iECMA -oECMA -b1 -a{self.obs.nbpool}"
+        with open("env_dump.sh", "w") as fh:
+            for key, value in rte.items():
+                fh.write(f"export {key}={shlex.quote(value)}\n")
+        BatchJob(rte, wrapper=self.platform.substitute(self.wrapper)).run(shuffle_bin_cmd)
 
         if not os.path.isdir("ECMA"):
             raise RuntimeError("OdbMerge: shuffle did not produce an ECMA database.")
@@ -159,8 +151,8 @@ class OdbMerge(Task):
         # --- archive merged ECMA + subbases to DA scratch ---
         # ECMA.iomap references ../ECMA.{obstype}/ relative to ECMA/, so
         # subbases must be archived alongside ECMA as siblings.
-        archive_subdir = f"odbmerge_{self.family1}"
-        out_dir = os.path.join(self.da_scratch, yyyy, mm, dd, rr, archive_subdir)
+        archive_subdir = f"{self.obs.family}/odbmerge"
+        out_dir = self.platform.substitute(os.path.join(self.da_scratch, archive_subdir))
         tactusmakedirs(out_dir)
         for src_name in ["ECMA"] + [f"ECMA.{b}" for b in bases_to_merge]:
             dst = os.path.join(out_dir, src_name)

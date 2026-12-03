@@ -1,5 +1,3 @@
 [platform]
-  archive_root = "@SCRATCH@/tactus/@CASE@/archive"
-  references_folder = "set-in-unittest"
-  references_generation_folder = "@SCRATCH@/generated_references"
-  scratch = ""
+  archive_root = "@SCRATCH@/@SYS_NAME@/@CASE@/archive"
+  scratch = "@HOME@/@USER@"

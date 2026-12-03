@@ -20,11 +20,13 @@ class InterpolateBoundaries(Task):
         """Construct object.
 
         Args:
-            config (tactus.ParsedConfig): Configuration
+            config (ParsedConfig): Configuration
         """
-        Task.__init__(self, config, __class__.__name__)
-
         self.boundary = Boundary(config)
+        name = (
+            f"{self.boundary.method}_{self.boundary.min_index}-{self.boundary.max_index}"
+        ).upper()
+        Task.__init__(self, config, name)
 
         if self.boundary.method == "e927":
             self.namelists = {self.boundary.method: "fort.4"}
@@ -48,9 +50,6 @@ class InterpolateBoundaries(Task):
         self.input_definition = f"{self.boundary.method}_input_definition"
         self.nlgen = NamelistGenerator(self.config, "master")
         self.master = self.get_binary("MASTERODB", task_name=self.boundary.method.upper())
-        self.name = (
-            f"{self.boundary.method}_{self.boundary.min_index}-{self.boundary.max_index}"
-        ).upper()
 
     def execute(self):
         """Run task.
@@ -109,7 +108,7 @@ class InterpolateBoundaries(Task):
             for bd_index, bd_time in self.boundary.bd_index_time_dict.items():
                 self.fmanager.input(
                     f"{path}/{src_local}",
-                    dst.replace("@NNN@", f"{bd_index - self.boundary.min_index}"),
+                    dst.replace("@NNN@", f"{bd_index - self.boundary.min_index:06d}"),
                     basetime=self.boundary.bd_basetime,
                     validtime=as_datetime(bd_time),
                 )
@@ -156,7 +155,7 @@ class E927(InterpolateBoundaries):
         """Construct object.
 
         Args:
-            config (tactus.ParsedConfig): Configuration
+            config (ParsedConfig): Configuration
         """
         InterpolateBoundaries.__init__(self, config)
 
@@ -168,6 +167,6 @@ class C903(InterpolateBoundaries):
         """Construct object.
 
         Args:
-            config (tactus.ParsedConfig): Configuration
+            config (ParsedConfig): Configuration
         """
         InterpolateBoundaries.__init__(self, config)
