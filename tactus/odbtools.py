@@ -2,10 +2,14 @@
 
 
 import os
-import subprocess
-from collections.abc import Mapping
+import pyproj
+
+
 from .logs import logger
 from .os_utils import tactusmakedirs
+from tactus.datetime_utils import as_datetime
+from tactus.tasks.batch import BatchJob
+from tactus.domain_utils import RotLambertDomainFromConfig
 
 
 arch_env = {
@@ -26,19 +30,30 @@ task_env = {
     'DR_HOOK_IGNORE_SIGNALS': '-1',
 }
 
+# namelists and constants
+# fetch input data
+# gpssol
+# namflag
+# bufr tables
+# write_refdata_and_batormap
+# create_ioassign
+# IOAASSIGN
+# Bator/Obsconvert
+
+
 
 class Odb1():
 
     def __init__(
-            self,
-            wdir,
-            odb_base,
-            basetime,
-            npools,
-            odb1_env,
-            obstype=None
-        ):
-
+        self,
+        wdir,
+        odb_base,
+        basetime,
+        npools,
+        odb1_env,
+        obstype=None,
+    ):
+        self.wrk = wdir
         odb_env = {}
         for key, val in odb1_env.items():
             odb_env[key.upper()] = str(val)
@@ -48,115 +63,157 @@ class Odb1():
         self.obstype = obstype
         self.basetime = basetime
 
-    def create_ioassign(self, script, binary):
+    def create_ioassign(self, script, binary, wrapper=""):
+        """Create IOASSIGN with script and IOASSIGN binary
+
+        Args:
+            script (str): Path to script that generates IOASSIGN file
+            binary (str): Path to IOASSIGN binary
+            wrapper (str, optional): Wrapper command to prepend. Defaults to "".
+
+        Raises:
+            RuntimeError: If IOASSIGN file is not created
+        """
         # --- create ECMA output directory ---
-        os.makedirs(f"ECMA.{self.bator.obstype}", exist_ok=True)
+        os.chdir(self.wrk)
+        os.makedirs(f"{self.base}.{self.obstype}", exist_ok=True)
 
         # --- create IOASSIGN file ---
         # create_ioassign internally calls the `ioassign` binary so `.` must be on PATH.
-
         ioassign_path = os.path.dirname(binary)
-        ioassign_env = self.bator.rte.copy()
-        ioassign_env["PATH"] = f"{ioassign_path}{os.pathsep}{ioassign_env.get('PATH', '')}"
-        result = subprocess.run(
-            f"{script} -l{self.bator.base} -n{self.nbpool}",
-            shell=True,
-            env=ioassign_env,
-        )
-        if result.returncode != 0:
-            raise RuntimeError(
-                f"create_ioassign failed with return code {result.returncode}"
-            )
-        ioassign_file = os.path.join(self.wdir, "IOASSIGN")
+        ioassign_env = self.rte.copy()
+        env_path = ioassign_env.get("PATH", "")
+        glob_path = os.environ.get("PATH", "")
+        ioassign_env["PATH"] = f"{ioassign_path}{os.pathsep}" \
+            f"{env_path}{os.pathsep}{glob_path}"
+
+        print(ioassign_env)
+        cmd = f"{script} -l{self.base} -n{self.npools}"
+        try:
+            BatchJob(ioassign_env, wrapper=wrapper).run(cmd)
+        except RuntimeError as exc:
+            raise RuntimeError(f"create_ioassign failed: {exc}") from exc
+
+        ioassign_file = os.path.join(self.wrk, "IOASSIGN")
         if not os.path.isfile(ioassign_file):
             raise RuntimeError(
                 f"create_ioassign returned 0 but IOASSIGN file not found at {ioassign_file}"
             )
         logger.info("Bator: IOASSIGN created at {}", ioassign_file)
 
-    def run(self, batch, binary):
-        batch.rte.update({
+    def run(self, binary, wrapper=""):
+        rte = self.rte.copy()
+        rte.update({
             "ODB_FEBINPATH": f"{binary}"
         })
-        batch.run(binary)
+        try:
+            BatchJob(rte, wrapper=wrapper).run(f"{binary}")
+        except RuntimeError as exc:
+            logger.error("Bator: execution failed with error: {}", exc)
+            raise
 
 
 class Bator(Odb1):
 
     def __init__(
-            self,
-            obstype,
-            wdir,
-            odb_base,
-            basetime,
-            npools,
-            odb1_env,
-            lamflag=True
-        ):
-
-        self.obstype = obstype
+        self,
+        obstype,
+        wdir,
+        odb_base,
+        basetime,
+        npools,
+        odb1_env,
+        local_name,
+        lamflag=True,
+        domain=None,
+        redzone=50.0,
+        canzone=1500.0,
+        stations=None
+    ):
         self.lamflag = lamflag
+        self.domain = domain
+        self.redzone = redzone
+        self.canzone = canzone
+        self.stations = stations
         Odb1.__init__(
             self,
             wdir,
             odb_base,
             basetime,
             npools,
-            odb1_env
+            odb1_env,
+            obstype=obstype
         )
+        self.write_gpssol_list()
+        self.write_nam_lamflag()
+        self.write_refdata_and_batormap(local_name)
 
-    def execute(self, batch, binary, wrapper=""):
+    def write_gpssol_list(self):
+        """Write list_gpssol from da.gpssol_stations config (may be empty)."""
+        with open(f"{self.wrk}/list_gpssol", mode="w", encoding="utf-8") as fh:
+            for s in self.stations:
+                fh.write(f"{s}\n")
 
-        Odb1.execute(self, batch, binary, wrapper=wrapper)
+    def write_nam_lamflag(self):
+        """Generate NAM_lamflag from domain config parameters.
 
-    def stage_obs(self):
-        """Link the obs file produced by ObsPrep into the work dir.
-
-        Returns the local_name string on success, None if no file is available.
+        Computes SW corner via LCC projection so the ingestion binary can
+        spatially filter observations to the model domain.
         """
-        obsprep_dir = os.path.join(self.wrk, "obsprep")
-        spec = self._provider.get(self.obstype)
-        if not isinstance(spec, Mapping):
-            logger.info(
-                "Bator: no provider entry for obstype '{}' — skipping.",
-                self.obstype,
-            )
-            return None
 
-        local_name = spec.get("local_name", self.obstype)
-        src = os.path.join(obsprep_dir, local_name)
-        if not os.path.isfile(src):
-            logger.info(
-                "Bator: no obs file '{}' in obsprep dir for obstype '{}' — skipping.",
-                local_name,
-                self.obstype,
-            )
-            return None
+        obs_flags = [
+            ("LAIREP", True),
+            ("LDRIBU", True),
+            ("LPAOB", False),
+            ("LPILOT", True),
+            ("LRADAR", True),
+            ("LSATEM", True),
+            ("LSATOB", True),
+            ("LSCATT", True),
+            ("LSLIMB", True),
+            ("LSYNOP", True),
+            ("LTEMP", True),
+        ]
 
-        if not os.path.lexists(local_name):
-            if local_name.startswith("OBSOUL."):
-                self._copy_obsoul_fixed_header(src, local_name)
-            else:
-                os.symlink(src, local_name)
-        logger.debug("Bator: staged {} -> {}", src, local_name)
-        return local_name
+        def _tf(v):
+            return ".T." if v else ".F."
 
-    def copy_obsoul_fixed_header(self, src, local_name):
-        """Copy OBSOUL file rewriting the header time to 6-digit HHMMSS format.
-
-        BATOR requires the header line to be "    YYYYMMDD<TAB>HHMMSS".
-        Some providers write only a 2-digit HH (e.g. "    20250209          00")
-        which causes BATOR to abort with "OBsoul incorrect".
-        """
-        hhmmss = self.basetime.strftime("%H") + "0000"
-        yyyymmdd = self.basetime.strftime("%Y%m%d")
-        correct_header = f"    {yyyymmdd}\t{hhmmss}\n"
-        with open(src) as fin, open(local_name, "w") as fout:
-            fin.readline()  # discard original header
-            fout.write(correct_header)
-            for line in fin:
-                fout.write(line)
-        logger.debug("Bator: copied {} with fixed OBSOUL header", local_name)
+        lamflag = self.wrk + "/NAM_lamflag"
+        with open(lamflag, mode="w", encoding="utf-8") as fh:
+            fh.write("&NAMFCNT\n")
+            fh.write("  LOBSONLY=.F.,\n")
+            fh.write("/\n")
+            fh.write("&NAMFGEOM\n")
+            fh.write(f"  EFDELX={self.domain.xdx:.11G},\n")
+            fh.write(f"  EFDELY={self.domain.xdy:.11G},\n")
+            fh.write(f"  EFLAT0={self.domain.lat0:.13G},\n")
+            fh.write(f"  EFLAT1={self.domain.lat1:.13G},\n")
+            fh.write(f"  EFLATC={self.domain.latc:.13G},\n")
+            fh.write(f"  EFLON0={self.domain.lon0:.13G},\n")
+            fh.write(f"  EFLON1={self.domain.lon1:.13G},\n")
+            fh.write(f"  EFLONC={self.domain.lonc:.13G},\n")
+            fh.write("  LNEWGEOM=.T.,\n")
+            fh.write("  LVAR=.T.,\n")
+            fh.write("  NFDGUN=1,\n")
+            fh.write(f"  NFDGUX={self.domain.nlat},\n")
+            fh.write("  NFDLUN=1,\n")
+            fh.write(f"  NFDLUX={self.domain.nlon},\n")
+            fh.write(f"  REDZONE={self.redzone:.7G},\n")
+            fh.write(f"  Z_CANZONE={self.canzone:.7G},\n")
+            fh.write("/\n")
+            fh.write("&NAMFOBS\n")
+            for flag, val in obs_flags:
+                fh.write(f"  {flag}={_tf(val)},\n")
+            fh.write("/\n")
+        logger.debug(
+            "wrote NAM_lamflag for domain {} ({}x{} @ {}m, SW={:.4f},{:.4f})",
+            self.domain.name,
+            self.domain.nlon,
+            self.domain.nlat,
+            self.domain.xdx,
+            self.domain.lat1,
+            self.domain.lon1,
+        )
 
     def write_refdata_and_batormap(self, local_name):
         """Write refdata and batormap files.
@@ -168,26 +225,22 @@ class Bator(Odb1):
         dd = self.basetime.strftime("%d")
         rr = self.basetime.strftime("%H")
         fmt = local_name.split(".")[0].upper() if "." in local_name else ""
-        if not fmt:
-            logger.warning(
-                "Bator: cannot derive format from local_name '{}' — skipping refdata/batormap",
-                local_name,
-            )
-            return
 
         bator_name = self.obstype
-        with open("refdata", "w") as fh:
+        print(self.obstype, bator_name)
+
+        with open(f"{self.wrk}/refdata", mode="w", encoding="utf-8") as fh:
             fh.write(
                 f"{self.obstype:<8} {fmt:<8} {bator_name:<16} {yyyy}{mm}{dd} {rr}\n"
             )
-        with open("batormap", "w") as fh:
+        with open(f"{self.wrk}/batormap", mode="w", encoding="utf-8") as fh:
             fh.write(
                 f"{self.obstype:<8} {self.obstype:<8} {fmt:<8} {bator_name}\n"
             )
 
-    def run(self, batch, binary):
+    def run(self, binary, wrapper=""):
 
-        Odb1.run(self, batch, binary)
+        Odb1.run(self, binary, wrapper)
 
         # --- verify output ---
         ecma_out = f"ECMA.{self.obstype}"
@@ -220,12 +273,16 @@ class BatorFromConfig(Bator):
     Args:
         Bator (_type_): _description_
     """
-    def __init__(self, config, obstype, odb_base="ECMA"):
+    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA"):
 
-        basetime = config["general.times.basetime"]
-        wdir = config.get("da.wdir")
+        basetime = as_datetime(config["general.times.basetime"])
         nbpools = config.get("da.nbpool", 12)
         odb1_env = config.get("da.bator.odb1_env", {})
+        redzone = float(config.get("da.bator_redzone", 50.0))
+        canzone = float(config.get("da.bator_canzone", 1500.0))
+        domain = RotLambertDomainFromConfig(config)
+        stations = config.get("da.gpssol_stations", [])
+
         Bator.__init__(
             self,
             obstype,
@@ -234,5 +291,10 @@ class BatorFromConfig(Bator):
             basetime,
             nbpools,
             odb1_env,
-            lamflag=True
+            local_name,
+            lamflag=True,
+            domain=domain,
+            redzone=redzone,
+            canzone=canzone,
+            stations=stations
         )

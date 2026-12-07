@@ -1,4 +1,5 @@
 """Observation handling support classes."""
+from collections.abc import Mapping
 
 from tactus.datetime_utils import as_timedelta
 from tactus.logs import logger
@@ -81,3 +82,57 @@ def odb_io_env(config, nbpool):
         "ODB_IO_FILESIZE": str(config.get("da.odb_io_filesize", 128)),
         "ODB_IO_GRPSIZE": str(config.get("da.odb_io_grpsize", nbpool)),
     }
+
+
+def stage_obs(self, obs, obstype, obsprep_dir, basetime):
+    """Link the obs file from ObsPrep into the work dir.
+    Returns the local filename on success, None if no file is available.
+    """
+    # New schema: obstypes nested. Old schema: direct keys under provider.
+    obstypes = obs.provider.get("obstypes") or obs.provider
+    spec = obstypes.get(obstype)
+    if not isinstance(spec, Mapping):
+        logger.info(
+            "no provider entry for obstype '{}' — skipping.",
+            obstype,
+        )
+        return None
+
+    fmt = spec.get("format", "")
+    local_name = (
+        f"{fmt}.{obstype}" if fmt else spec.get("local_name", obstype)
+    )
+    src = os.path.join(obsprep_dir, local_name)
+    if not os.path.isfile(src):
+        logger.info(
+            "{}: no obs file '{}' in obsprep dir for obstype '{}' — skipping.",
+            local_name,
+            self.obstype,
+        )
+        return None
+
+    if not os.path.lexists(local_name):
+        if local_name.startswith("OBSOUL."):
+            copy_obsoul_fixed_header(src, local_name, basetime)
+        else:
+            os.symlink(src, local_name)
+    logger.debug("{}: staged {} -> {}", self._LOG_TAG, src, local_name)
+    return local_name
+
+
+def copy_obsoul_fixed_header(src, local_name, basetime):
+    """Copy OBSOUL file rewriting the header time to 6-digit HHMMSS format.
+    Some providers write only a 2-digit HH (e.g. "    20250209          00")
+    which causes the ingestion binary to abort with "OBsoul incohhect".
+    """
+    hhmmss = basetime.strftime("%H") + "0000"
+    yyyymmdd = basetime.strftime("%Y%m%d")
+    cohhect_header = f"    {yyyymmdd}\t{hhmmss}\n"
+    with open(src, mode="r", encoding="utf-8") as fin, \
+            open(local_name, mode="w", encoding="utf-8") as fout:
+
+        fin.readline()  # discard original header
+        fout.write(cohhect_header)
+        for line in fin:
+            fout.write(line)
+    logger.debug("copied {} with fixed OBSOUL header", local_name)

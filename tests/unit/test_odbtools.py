@@ -1,3 +1,7 @@
+import os
+
+import pytest
+
 from tactus.config_parser import ParsedConfig
 from tactus.odbtools import BatorFromConfig
 
@@ -7,6 +11,17 @@ da_config = {
         "times": {
             "basetime": "2024-06-01T00:00:00Z",
         }
+    },
+    "domain": {
+        "gridtype": "cubic",
+        "name": "DEMO_80x90_1000m",
+        "nimax": 69,
+        "njmax": 79,
+        "tstep": 30,
+        "xdx": 1000,
+        "xdy": 1000,
+        "xlatcen": 52.0,
+        "xloncen": 4.9,
     },
     "da": {
         "bator": {
@@ -62,9 +77,78 @@ da_config = {
 }
 
 
-def test_bator():
+@pytest.fixture(name="ioassign_binary")
+def fixture_ioassign_binary(tmpdir):
+    dummy_binary = f"{tmpdir}/bin/IOASSIGN"
+    os.makedirs(f"{tmpdir}/bin/", exist_ok=True)
+    with open(dummy_binary, mode="w", encoding="utf-8") as fhandler:
+        fhandler.write("#!/bin/bash\n")
+        fhandler.write("echo 'Mock IOASSIGN called'\n")
+        fhandler.write("touch IOASSIGN\n")
+    os.chmod(dummy_binary, 0o755)
+    return dummy_binary
+
+@pytest.fixture(name="ioassign_binary_failing")
+def fixute_ioassign_binary_failing(tmpdir):
+    dummy_binary = f"{tmpdir}/bin/IOASSIGN_FAILING"
+    os.makedirs(f"{tmpdir}/bin/", exist_ok=True)
+    with open(dummy_binary, mode="w", encoding="utf-8") as fhandler:
+        fhandler.write("#!/bin/bash\n")
+        fhandler.write("echo 'Mock IOASSIGN failing called'\n")
+        fhandler.write("echo 'Simulating failure'\n")
+        fhandler.write("exit 1\n")
+    os.chmod(dummy_binary, 0o755)
+    return dummy_binary
+
+@pytest.fixture(name="obsconvert_binary")
+def fixture_obsconvert_binary(tmpdir):
+    dummy_binary = tmpdir + "/obsconvert.x"
+    with open(dummy_binary, mode="w", encoding="utf-8") as fhandler:
+        fhandler.write("#!/bin/bash\n")
+        fhandler.write("echo 'Mock OBSCONVERT called'\n")
+    os.chmod(dummy_binary, 0o755)
+    return dummy_binary
+
+@pytest.fixture(name="obsconvert_binary_failing")
+def fixture_obsconvert_binary_failing(tmpdir):
+    dummy_binary = tmpdir + "/obsconvert_FAILING"
+    with open(dummy_binary, mode="w", encoding="utf-8") as fhandler:
+        fhandler.write("#!/bin/bash\n")
+        fhandler.write("echo 'Mock OBSCONVERT failing called'\n")
+        fhandler.write("echo 'Simulating failure'\n")
+        fhandler.write("exit 1\n")
+    os.chmod(dummy_binary, 0o755)
+    return dummy_binary
+
+def create_ioassign(tmpdir, base, pools):
+    dummy_script = f"{tmpdir}/create_ioassign_{base}_{pools}"
+    with open(dummy_script, mode="w", encoding="utf-8") as fhandler:
+        fhandler.write("#!/bin/bash\n")
+        fhandler.write("set -x\n")
+        fhandler.write("echo 'Mock create_ioassign called'\n")
+        fhandler.write("env\n")
+        fhandler.write("which IOASSIGN\n")
+        fhandler.write("[ $? -ne 0 ] && echo 'IOASSIGN not found' && exit 1\n")
+        fhandler.write("IOASSIGN\n")
+    os.chmod(dummy_script, 0o755)
+    return dummy_script
+
+
+def test_bator(mocker, tmpdir, ioassign_binary, obsconvert_binary):
+
+    def create_ioassign_mock(self, script, binary, wrapper=""):
+        # mock the create_ioassign method to avoid running the actual command
+        print(f"Mocked create_ioassign called with script: {script}, binary: {binary}, wrapper: {wrapper}")
+
+    #mocker.patch("tactus.odbtools.Odb1.create_ioassign", new=create_ioassign_mock)
 
     config = ParsedConfig(da_config, json_schema={})
 
-    bator = BatorFromConfig(config, "synop")
-    
+    wdir = f"{tmpdir}/bator_test"
+    os.makedirs(wdir, exist_ok=True)
+    bator = BatorFromConfig(config, wdir, "synop", "local_synop")
+
+    dummy_script = create_ioassign(tmpdir, "synop", 2)
+    bator.create_ioassign(dummy_script, ioassign_binary, wrapper="/bin/bash")
+
+    bator.run(obsconvert_binary, wrapper="echo obsconvert;")
