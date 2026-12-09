@@ -117,6 +117,7 @@ def fixture_obsconvert_binary(tmpdir):
     with open(dummy_binary, mode="w", encoding="utf-8") as fhandler:
         fhandler.write("#!/bin/bash\n")
         fhandler.write("echo 'Mock OBSCONVERT called'\n")
+        fhandler.write("touch ECMA.synop\n")
     os.chmod(dummy_binary, 0o755)
     return dummy_binary
 
@@ -162,7 +163,22 @@ def fixture_input_data(tmpdir):
     return input_data
 
 
-def test_bator(mocker, tmpdir, ioassign_binary, obsconvert_binary, input_data):
+@pytest.fixture(name="output_data")
+def fixture_output_data(tmpdir):
+    return {
+      "obs_ingest": {
+        "path": f"{tmpdir}/odb_archive",
+        "files": [
+          {
+            "": "param.cfg"
+          },
+          "ECMA.synop",
+        ]
+      }
+    }
+
+
+def test_bator(mocker, tmpdir, ioassign_binary, obsconvert_binary, input_data, output_data):
 
     def create_ioassign_mock(self, script, binary, wrapper=""):
         # mock the create_ioassign method to avoid running the actual command
@@ -180,3 +196,5 @@ def test_bator(mocker, tmpdir, ioassign_binary, obsconvert_binary, input_data):
     bator.create_ioassign(dummy_script, ioassign_binary, wrapper="/bin/bash")
 
     bator.run(obsconvert_binary, input_data, wrapper="echo obsconvert;")
+    output_data = f"{tmpdir}/odb_archive"
+    bator.archive(output_data)

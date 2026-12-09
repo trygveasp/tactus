@@ -5,6 +5,7 @@ import os
 from .logs import logger
 from .datetime_utils import as_datetime
 from .tasks.batch import BatchJob
+from .os_utils import tactusmakedirs
 from .domain_utils import RotLambertDomainFromConfig
 from .toolbox import FileManager
 
@@ -51,14 +52,14 @@ class Odb1():
         obstype=None,
     ):
         self.wrk = wdir
-        odb_env = {}
-        for key, val in odb1_env.items():
-            odb_env[key.upper()] = str(val)
-        self.rte = odb_env
         self.base = odb_base
         self.npools = npools
         self.obstype = obstype
         self.basetime = basetime
+        odb_env = {}
+        for key, val in odb1_env.items():
+            odb_env[key.upper()] = self.substitute_val(str(val))
+        self.rte = odb_env
 
     def create_ioassign(self, script, binary, wrapper=""):
         """Create IOASSIGN with script and IOASSIGN binary
@@ -97,6 +98,27 @@ class Odb1():
                 f"create_ioassign returned 0 but IOASSIGN file not found at {ioassign_file}"
             )
         logger.info("Bator: IOASSIGN created at {}", ioassign_file)
+
+    def substitute_val(self, var):
+        """Substitute variables in a string using the ODB1 environment.
+
+        Args:
+            var (str): String with variables to substitute.
+        
+        Returns:
+            str: String with variables substituted.
+        """
+        var = var.replace("@WDIR@", self.wrk)
+        var = var.replace("@ODB_BASE@", self.base)
+        var = var.replace("@OBSTYPE@", self.obstype)
+        var = var.replace("@NPOOLS@", str(self.npools))
+        var = var.replace("@YYYY@", self.basetime.strftime("%Y"))
+        var = var.replace("@mm@", self.basetime.strftime("%m"))
+        var = var.replace("@dd@", self.basetime.strftime("%d"))
+        var = var.replace("@hh@", self.basetime.strftime("%H"))
+        var = var.replace("@MM@", self.basetime.strftime("%M"))
+        var = var.replace("@ss@", self.basetime.strftime("%S"))
+        return var
 
     def run(self, binary, wrapper=""):
 
@@ -144,6 +166,7 @@ class Bator(Odb1):
             odb1_env,
             obstype=obstype
         )
+        self.out_base = f"{odb_base}.{self.obstype}"
         self.write_gpssol_list()
         self.write_nam_lamflag()
         self.write_refdata_and_batormap(local_name)
@@ -241,31 +264,23 @@ class Bator(Odb1):
     def run(self, binary, input_data, wrapper=""):
 
         self.fmanager.input_data_iterator(input_data)
-        Odb1.run(self, binary, wrapper)
+        Odb1.run(self, binary, wrapper=wrapper)
 
         # --- verify output ---
         ecma_out = f"ECMA.{self.obstype}"
+        print(os.getcwd())
         if not os.path.isdir(ecma_out):
             logger.warning(
                 "Bator did not produce {} — marking as complete with warning.",
                 ecma_out,
             )
 
-    def archive(self):
+    def archive(self, archive_dir):
         """Archive the ECMA output directory to the Bator scratch area."""
-        # --- archive output ---
-
-        # TODO archive path
-        # out_dir = os.path.join(
-        #    self.da_scratch, yyyy, mm, dd, rr, "bator", self.bator.obstype
-        # )
-        # tactusmakedirs(out_dir)
-        # if os.path.isdir(ecma_out):
-        #     dst = os.path.join(out_dir, ecma_out)
-        #     if os.path.exists(dst):
-        #         shutil.rmtree(dst, ignore_errors=True)
-        #     shutil.copytree(ecma_out, dst, symlinks=True)
-        #     logger.info("Bator: archived {} to {}", ecma_out, out_dir)
+        tactusmakedirs(archive_dir, exist_ok=True)
+        archive_path = f"{archive_dir}/{self.out_base}"
+        self.fmanager.output(self.out_base, archive_path)
+        logger.info("Bator: archived {} to {}", self.out_base, archive_path)
 
 
 class BatorFromConfig(Bator):
