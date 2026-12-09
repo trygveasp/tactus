@@ -4,6 +4,7 @@ import pytest
 
 from tactus.config_parser import ParsedConfig
 from tactus.odbtools import BatorFromConfig
+from tactus.tasks import obsconvert
 
 
 da_config = {
@@ -59,7 +60,6 @@ da_config = {
                 "time_init_hhmmss": "@hh@@MM@@ss@",
                 "odb_cma": "ECMA",
                 "odb_mergeodb_direct": 0,
-                "to_odb_ecmwf": 0,
                 "to_odb_swapout": 0,
                 "odb_debug": 0,
                 "odb_ctx_debug": 0,
@@ -73,6 +73,17 @@ da_config = {
                 "odb_ccma_create_poolmask": 1,
             }
         },
+    },
+    "macros": {
+        "select": {
+            "default": {
+                "ODBCONVERTER": "obsconvert",
+                "DA_CONST_DIR": "@WDIR@/const",
+            }
+        }
+    },
+    "pgd": {
+        "one_decade": True
     }
 }
 
@@ -134,7 +145,24 @@ def create_ioassign(tmpdir, base, pools):
     return dummy_script
 
 
-def test_bator(mocker, tmpdir, ioassign_binary, obsconvert_binary):
+@pytest.fixture(name="input_data")
+def fixture_input_data(tmpdir):
+    
+    input_data = {
+      "obs_ingest": {
+        "path": "/dev",
+        "files": [
+          {
+            "null": "param.cfg"
+          },
+          "null",
+        ]
+      }
+    }
+    return input_data
+
+
+def test_bator(mocker, tmpdir, ioassign_binary, obsconvert_binary, input_data):
 
     def create_ioassign_mock(self, script, binary, wrapper=""):
         # mock the create_ioassign method to avoid running the actual command
@@ -151,4 +179,4 @@ def test_bator(mocker, tmpdir, ioassign_binary, obsconvert_binary):
     dummy_script = create_ioassign(tmpdir, "synop", 2)
     bator.create_ioassign(dummy_script, ioassign_binary, wrapper="/bin/bash")
 
-    bator.run(obsconvert_binary, wrapper="echo obsconvert;")
+    bator.run(obsconvert_binary, input_data, wrapper="echo obsconvert;")

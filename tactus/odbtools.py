@@ -1,15 +1,12 @@
-
-
+"""ODB tools"""
 
 import os
-import pyproj
-
 
 from .logs import logger
-from .os_utils import tactusmakedirs
-from tactus.datetime_utils import as_datetime
-from tactus.tasks.batch import BatchJob
-from tactus.domain_utils import RotLambertDomainFromConfig
+from .datetime_utils import as_datetime
+from .tasks.batch import BatchJob
+from .domain_utils import RotLambertDomainFromConfig
+from .toolbox import FileManager
 
 
 arch_env = {
@@ -102,6 +99,7 @@ class Odb1():
         logger.info("Bator: IOASSIGN created at {}", ioassign_file)
 
     def run(self, binary, wrapper=""):
+
         rte = self.rte.copy()
         rte.update({
             "ODB_FEBINPATH": f"{binary}"
@@ -124,6 +122,7 @@ class Bator(Odb1):
         npools,
         odb1_env,
         local_name,
+        fmanager,
         lamflag=True,
         domain=None,
         redzone=50.0,
@@ -135,6 +134,7 @@ class Bator(Odb1):
         self.redzone = redzone
         self.canzone = canzone
         self.stations = stations
+        self.fmanager = fmanager
         Odb1.__init__(
             self,
             wdir,
@@ -238,8 +238,9 @@ class Bator(Odb1):
                 f"{self.obstype:<8} {self.obstype:<8} {fmt:<8} {bator_name}\n"
             )
 
-    def run(self, binary, wrapper=""):
+    def run(self, binary, input_data, wrapper=""):
 
+        self.fmanager.input_data_iterator(input_data)
         Odb1.run(self, binary, wrapper)
 
         # --- verify output ---
@@ -282,6 +283,7 @@ class BatorFromConfig(Bator):
         canzone = float(config.get("da.bator_canzone", 1500.0))
         domain = RotLambertDomainFromConfig(config)
         stations = config.get("da.gpssol_stations", [])
+        fmanager = FileManager(config)
 
         Bator.__init__(
             self,
@@ -292,6 +294,7 @@ class BatorFromConfig(Bator):
             nbpools,
             odb1_env,
             local_name,
+            fmanager,
             lamflag=True,
             domain=domain,
             redzone=redzone,
