@@ -36,6 +36,8 @@
   bator_nbslot = 1
   nbpool = 128
 
+[da.odb1_env]
+
 [da.providers.LACE]
   obs_step = "PT1H"
 

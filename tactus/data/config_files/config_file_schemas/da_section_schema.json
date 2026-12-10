@@ -173,6 +173,194 @@
         }
       }
     },
+    "odb1_env": {
+      "description": "Environment variables passed to ODB1/Bator processing.",
+      "type": "object",
+      "properties": {
+        "F_RECLUNIT": {
+          "type": "string",
+          "default": "BYTE"
+        },
+        "F_UFMTENDIAN": {
+          "type": "string",
+          "default": "big"
+        },
+        "TO_ODB_ECMWF": {
+          "type": "integer",
+          "default": 0
+        },
+        "EC_MEMINFO": {
+          "type": "integer",
+          "default": 0
+        },
+        "EC_LINUX_TRBK": {
+          "type": "integer",
+          "default": 1
+        },
+        "EC_MPI_ATEXIT": {
+          "type": "integer",
+          "default": 0
+        },
+        "OMP_NUM_THREADS": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1
+        },
+        "MKL_DYNAMIC": {
+          "type": "string",
+          "default": "FALSE"
+        },
+        "DR_HOOK": {
+          "type": "integer",
+          "default": 0
+        },
+        "DR_HOOK_SILENT": {
+          "type": "integer",
+          "default": 1
+        },
+        "DR_HOOK_IGNORE_SIGNALS": {
+          "type": "integer",
+          "default": -1
+        },
+        "BATOR_WINDOW_LEN": {
+          "type": "integer",
+          "default": 180,
+          "minimum": 0
+        },
+        "BATOR_WINDOW_SHIFT": {
+          "type": "integer",
+          "default": -90
+        },
+        "BATOR_SLOT_LEN": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
+        },
+        "BATOR_CENTER_LEN": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0
+        },
+        "BATOR_NBSLOT": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1
+        },
+        "ODB_SRCPATH_ECMA": {
+          "type": "string",
+          "default": "@WDIR@/ECMA"
+        },
+        "ODB_DATAPATH_ECMA": {
+          "type": "string",
+          "default": "@WDIR@/ECMA"
+        },
+        "ODB_SRCPATH_CCMA": {
+          "type": "string",
+          "default": "@WDIR@/CCMA"
+        },
+        "ODB_DATAPATH_CCMA": {
+          "type": "string",
+          "default": "@WDIR@/CCMA"
+        },
+        "ODB_ECMA_POOLMASK_FILE": {
+          "type": "string",
+          "default": "@WDIR@/ECMA/ECMA.poolmask"
+        },
+        "ODB_CCMA_POOLMASK_FILE": {
+          "type": "string",
+          "default": "@WDIR@/CCMA/CCMA.poolmask"
+        },
+        "ODB_SRCPATH_RSTBIAS": {
+          "type": "string",
+          "default": "@WDIR@/@ODB_BASE@"
+        },
+        "SWAPP_ODB_IOASSIGN": {
+          "type": "string",
+          "default": "@WDIR@/@ODB_BASE@/IOASSIGN"
+        },
+        "ODB_IO_METHOD": {
+          "type": "integer",
+          "default": 4
+        },
+        "ODB_IO_FILESIZE": {
+          "type": "integer",
+          "default": 128,
+          "minimum": 0
+        },
+        "ODB_IO_GRPSIZE": {
+          "type": "string",
+          "default": "@NPOOLS@"
+        },
+        "ODB_ANALYSIS_DATE": {
+          "type": "string",
+          "default": "@YYYY@@mm@@dd@"
+        },
+        "ODB_ANALYSIS_TIME": {
+          "type": "string",
+          "default": "@hh@@MM@@ss@"
+        },
+        "TIME_INIT_YYYYMMDD": {
+          "type": "string",
+          "default": "@YYYY@@mm@@dd@"
+        },
+        "TIME_INIT_HHMMSS": {
+          "type": "string",
+          "default": "@hh@@MM@@ss@"
+        },
+        "ODB_CMA": {
+          "type": "string",
+          "default": "ECMA"
+        },
+        "ODB_MERGEOF_DIRECT": {
+          "type": "integer",
+          "default": 0
+        },
+        "TO_ODB_SWAPOUT": {
+          "type": "integer",
+          "default": 0
+        },
+        "ODB_DEBUG": {
+          "type": "integer",
+          "default": 0
+        },
+        "ODB_CTX_DEBUG": {
+          "type": "integer",
+          "default": 0
+        },
+        "ODB_REPRODUCIBLE_SEQNO": {
+          "type": "integer",
+          "default": 2
+        },
+        "ODB_STATIC_LINKING": {
+          "type": "integer",
+          "default": 1
+        },
+        "ODB_ECMA_CREATE_POOLMASK": {
+          "type": "integer",
+          "default": 1
+        },
+        "ODB_TRACE_FILE": {
+          "type": "string",
+          "default": "List_odb"
+        },
+        "TO_ODB_DEBUG": {
+          "type": "integer",
+          "default": 0
+        },
+        "ODB_TRACE_PROC": {
+          "type": "integer",
+          "default": 0
+        },
+        "ODB_CCMA_CREATE_DIRECT": {
+          "type": "integer",
+          "default": 1
+        },
+        "ODB_CCMA_CREATE_POOLMASK": {
+          "type": "integer",
+          "default": 1
+        }
+      }
+    },
     "providers": {
       "type": "object",
       "properties": {
