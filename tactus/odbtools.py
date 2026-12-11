@@ -1,6 +1,7 @@
 """ODB tools"""
 
 import os
+import shutil
 
 from .logs import logger
 from .datetime_utils import as_datetime
@@ -9,24 +10,6 @@ from .os_utils import tactusmakedirs
 from .domain_utils import RotLambertDomainFromConfig
 from .toolbox import FileManager
 
-
-arch_env = {
-    'F_RECLUNIT': 'BYTE',
-    'F_UFMTENDIAN': 'big',
-    # "F_UFMTENDIAN": "big:10,33,50,54,81",
-}
-
-task_env = {
-    'TO_ODB_ECMWF': '0',
-    'EC_MEMINFO': '0',
-    'EC_LINUX_TRBK': '1',
-    'EC_MPI_ATEXIT': '0',
-    'OMP_NUM_THREADS': '1',
-    'MKL_DYNAMIC': 'FALSE',
-    'DR_HOOK': '0',
-    'DR_HOOK_SILENT': '1',
-    'DR_HOOK_IGNORE_SIGNALS': '-1',
-}
 
 # namelists and constants
 # fetch input data
@@ -39,8 +22,68 @@ task_env = {
 # Bator/Obsconvert
 
 
+class Odb1Base():
 
-class Odb1():
+    def __init__(
+        self,
+        odb_dir,
+        odb_base,
+        basetime,
+        npools,
+        macros=None
+    ):
+        self.odb_dir = odb_dir
+        self.odb_base = odb_base
+        self.npools = npools
+        self.basetime = basetime
+        if macros is None:
+            macros = {
+                "WDIR": self.odb_dir,
+                "ODB_BASE": self.odb_base,
+                "NPOOLS": str(self.npools),
+                "YYYY": self.basetime.strftime("%Y"),
+                "mm": self.basetime.strftime("%m"),
+                "dd": self.basetime.strftime("%d"),
+                "hh": self.basetime.strftime("%H"),
+                "MM": self.basetime.strftime("%M"),
+                "ss": self.basetime.strftime("%S"),
+                "OBSTYPE": ""
+            }
+        self.macros = macros
+
+    def substitute_val(self, var):
+        """Substitute variables in a string using the ODB1 environment.
+
+        Args:
+            var (str): String with variables to substitute.
+
+        Returns:
+            str: String with variables substituted.
+        """
+        for macro in self.macros:
+            var = var.replace(f"@{macro}@", self.macros[macro])
+        return var
+
+class Odb1BaseFromFiles(Odb1Base):
+
+    def __init__(
+        self,
+        odb_dir,
+        odb_base,
+        basetime,
+        npools,
+    ):
+        Odb1Base.__init__(
+            self,
+            odb_dir,
+            odb_base,
+            basetime,
+            npools
+        )
+
+
+
+class Odb1(Odb1Base):
 
     def __init__(
         self,
@@ -49,13 +92,21 @@ class Odb1():
         basetime,
         npools,
         odb1_env,
+        fmanager,
         obstype=None,
     ):
+        if obstype is not None:
+            odb_base = f"{odb_base}.{obstype}"
+        Odb1Base.__init__(
+            self,
+            wdir,
+            odb_base,
+            basetime,
+            npools
+        )
         self.wrk = wdir
-        self.base = odb_base
-        self.npools = npools
+        self.fmanager = fmanager
         self.obstype = obstype
-        self.basetime = basetime
         odb_env = {}
         for key, val in odb1_env.items():
             odb_env[key.upper()] = self.substitute_val(str(val))
@@ -74,7 +125,7 @@ class Odb1():
         """
         # --- create ECMA output directory ---
         os.chdir(self.wrk)
-        os.makedirs(f"{self.base}.{self.obstype}", exist_ok=True)
+        os.makedirs(f"{self.odb_base}", exist_ok=True)
 
         # --- create IOASSIGN file ---
         # create_ioassign internally calls the `ioassign` binary so `.` must be on PATH.
@@ -86,7 +137,7 @@ class Odb1():
             f"{env_path}{os.pathsep}{glob_path}"
 
         print(ioassign_env)
-        cmd = f"{script} -l{self.base} -n{self.npools}"
+        cmd = f"{script} -l{self.odb_base} -n{self.npools}"
         try:
             BatchJob(ioassign_env, wrapper=wrapper).run(cmd)
         except RuntimeError as exc:
@@ -99,26 +150,6 @@ class Odb1():
             )
         logger.info("Bator: IOASSIGN created at {}", ioassign_file)
 
-    def substitute_val(self, var):
-        """Substitute variables in a string using the ODB1 environment.
-
-        Args:
-            var (str): String with variables to substitute.
-        
-        Returns:
-            str: String with variables substituted.
-        """
-        var = var.replace("@WDIR@", self.wrk)
-        var = var.replace("@ODB_BASE@", self.base)
-        var = var.replace("@OBSTYPE@", self.obstype)
-        var = var.replace("@NPOOLS@", str(self.npools))
-        var = var.replace("@YYYY@", self.basetime.strftime("%Y"))
-        var = var.replace("@mm@", self.basetime.strftime("%m"))
-        var = var.replace("@dd@", self.basetime.strftime("%d"))
-        var = var.replace("@hh@", self.basetime.strftime("%H"))
-        var = var.replace("@MM@", self.basetime.strftime("%M"))
-        var = var.replace("@ss@", self.basetime.strftime("%S"))
-        return var
 
     def run(self, binary, wrapper=""):
 
@@ -126,11 +157,136 @@ class Odb1():
         rte.update({
             "ODB_FEBINPATH": f"{binary}"
         })
+
+        # Is this needed?
+        with open("env_dump.sh", "w") as fh:
+            for key, value in self.rte.items():
+                fh.write(f'export {key}="{value}"\n')
+
         try:
             BatchJob(rte, wrapper=wrapper).run(f"{binary}")
         except RuntimeError as exc:
             logger.error("Bator: execution failed with error: {}", exc)
             raise
+
+
+    def has_observations(self, ecma_dir):
+        """True if any pool of *ecma_dir* holds a non-empty `hdr` table file.Collapse commentComment on line R20trygveasp commented on Dec 11, 2026 trygveaspon Dec 11, 2026PendingCollaboratorMore actionsSounds like a nice feature! Should be taken into my ODB1 object.ReactWrite a reply
+
+        An ODB pool directory contains one file per table. When BATOR produces an
+        empty database the pools carry only `desc` and `timeslot_index`, with no
+        `hdr` at all — that is the condition this detects.
+
+        Args:
+            ecma_dir (str): Path to an ECMA.<obstype> subbase directory.
+
+        Returns:
+            bool: True if at least one pool has observation headers.
+
+        """
+        with os.scandir(ecma_dir) as entries:
+            for entry in entries:
+                if not entry.is_dir():
+                    continue
+                hdr = os.path.join(entry.path, "hdr")
+                if os.path.isfile(hdr) and os.path.getsize(hdr) > 0:
+                    return True
+        return False
+
+
+    def merge_bases(self, bases_to_merge, binaries, window_shift, window_len, wrapper=""):
+        """Merge a list of successfully completed BATOR subbases into one ECMA ODB.
+
+        """
+        # Symlink tools from binary dict
+        tools = ["shuffle", "merge_ioassign", "create_ioassign", "ioassign"]
+        for tool in tools:
+            try:
+                binpath = binaries[tool]
+            except KeyError:
+                raise RuntimeError(f"merge_bases: missing binary for {tool}") from KeyError
+
+            self.fmanager.input(
+                binpath,
+                tool,
+                provider_id="symlink",
+            )
+
+        # --- collect available BATOR subbases for this stream ---
+        found_bases = []
+
+        for base in bases_to_merge:
+            ecma_src = os.path.join(base.odb_dir, base.odb_base)
+            print("OdbMerge: checking for subbase {}", ecma_src)
+            if os.path.isdir(ecma_src):
+                # Skip subbases with no observations inside the domain —
+                # ECMA.dd is absent when BATOR produced an empty ODB.
+                data_def = os.path.join(ecma_src, "ECMA.dd")
+                if not os.path.isfile(data_def):
+                    logger.info(
+                        "OdbMerge: skipping empty subbase {} (no ECMA.dd)", data_def
+                    )
+                    continue
+                # ECMA.dd alone is NOT a data-presence test: BATOR writes the
+                # data-definition file even when every report was rejected,
+                # leaving pools that hold only `desc` + `timeslot_index`.
+                # Merging one yields pools whose `hdr` table has no backing
+                # file, so `hdr.obstype` reads as NMDI/uninitialised memory
+                # and rd_obs_boxes.F90 aborts the screening with
+                # "GETDB(POSTPROC_OBS_BOXES): Some timeslot/obstype out of
+                # range". Require a non-empty `hdr` in at least one pool.
+                if not self.has_observations(ecma_src):
+                    logger.warning(
+                        "OdbMerge: skipping subbase {} — no hdr rows in any "
+                        "pool (BATOR rejected every report; check its log)",
+                        base.odb_base,
+                    )
+                    continue
+                # If the ECMA subbase is missing, copy it from the source directory.
+                base_dir = f"{self.wrk}/{base.odb_base}"
+                if not os.path.isdir(base_dir):
+                    shutil.copytree(base.odb_dir, base_dir)
+                found_bases.append(base)
+
+        if not found_bases:
+            raise RuntimeError(
+                f"OdbMerge: no BATOR subbases found"
+            )
+
+        with open("bases2merge", "w") as fh:
+            fh.write("\n".join(b.odb_base for b in found_bases) + "\n")
+        logger.info("OdbMerge: merging subbases: {}", found_bases)
+
+        # --- run merge_ioassign then shuffle ---
+        # merge_ioassign: combines IOASSIGN files from all subbases
+        base_list = " ".join(f"-t {b.odb_base}" for b in found_bases)
+        merge_cmd = f"./merge_ioassign -d {self.wrk} {base_list}"
+        self.run(merge_cmd, wrapper=wrapper)
+
+        # ficdate: window around basetime using config window parameters
+        datemin = (self.basetime + window_shift).strftime("%Y%m%d%H%M%S")
+        datemax = (
+            self.basetime + window_shift + window_len
+        ).strftime("%Y%m%d%H%M%S")
+        with open("ficdate", "w") as fh:
+            fh.write(f"{datemin}\n{datemax}\n")
+
+        # -b1: BATOR always runs as a single process regardless of NPROC.
+        # NPROC (= da.da_stream.nbpool for upper air) determines how many shuffle MPI
+        # tasks srun launches, which sets the number of output pool files.
+        shuffle_bin_cmd = f"./shuffle -iECMA -oECMA -b1 -a{self.npools}"
+        self.run(shuffle_bin_cmd, wrapper=wrapper)
+
+        if not os.path.isdir("ECMA"):
+            raise RuntimeError("OdbMerge: shuffle did not produce an ECMA database.")
+
+    def archive(self, archive_dir):
+        """Archive the ECMA output directory to the Bator scratch area."""
+        tactusmakedirs(archive_dir, exist_ok=True)
+        archive_path = f"{archive_dir}/{self.out_base}"
+        self.fmanager.output(self.out_base, archive_path)
+        logger.info("Bator: archived {} to {}", self.out_base, archive_path)
+
 
 
 class Bator(Odb1):
@@ -156,7 +312,6 @@ class Bator(Odb1):
         self.redzone = redzone
         self.canzone = canzone
         self.stations = stations
-        self.fmanager = fmanager
         Odb1.__init__(
             self,
             wdir,
@@ -164,6 +319,7 @@ class Bator(Odb1):
             basetime,
             npools,
             odb1_env,
+            fmanager,
             obstype=obstype
         )
         self.out_base = f"{odb_base}.{self.obstype}"
@@ -275,13 +431,6 @@ class Bator(Odb1):
                 ecma_out,
             )
 
-    def archive(self, archive_dir):
-        """Archive the ECMA output directory to the Bator scratch area."""
-        tactusmakedirs(archive_dir, exist_ok=True)
-        archive_path = f"{archive_dir}/{self.out_base}"
-        self.fmanager.output(self.out_base, archive_path)
-        logger.info("Bator: archived {} to {}", self.out_base, archive_path)
-
 
 class BatorFromConfig(Bator):
     """_summary_
@@ -315,4 +464,26 @@ class BatorFromConfig(Bator):
             redzone=redzone,
             canzone=canzone,
             stations=stations
+        )
+
+
+class ObsConvert(Bator):
+    """Run ObsConvert to convert ECMA ODB to other formats (e.g. BUFR, NetCDF)."""
+
+    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA"):
+        basetime = as_datetime(config["general.times.basetime"])
+        nbpools = config.get("da.nbpool", 12)
+        odb1_env = config.get("da.bator.odb1_env", {})
+        fmanager = FileManager(config)
+
+        Bator.__init__(
+            self,
+            obstype,
+            wdir,
+            odb_base,
+            basetime,
+            nbpools,
+            odb1_env,
+            local_name,
+            fmanager
         )
