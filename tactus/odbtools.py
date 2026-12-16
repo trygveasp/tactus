@@ -3,35 +3,17 @@
 import os
 import shutil
 
-from .logs import logger
 from .datetime_utils import as_datetime
-from .tasks.batch import BatchJob
-from .os_utils import tactusmakedirs
 from .domain_utils import RotLambertDomainFromConfig
+from .logs import logger
+from .os_utils import tactusmakedirs
+from .tasks.batch import BatchJob
 from .toolbox import FileManager
 
 
-# namelists and constants
-# fetch input data
-# gpssol
-# namflag
-# bufr tables
-# write_refdata_and_batormap
-# create_ioassign
-# IOAASSIGN
-# Bator/Obsconvert
-
-
-class Odb1Base():
-
-    def __init__(
-        self,
-        odb_dir,
-        odb_base,
-        basetime,
-        npools,
-        macros=None
-    ):
+class Odb1Base:
+    """ ODB1 base class. """
+    def __init__(self, odb_dir, odb_base, basetime, npools, macros=None):
         self.odb_dir = odb_dir
         self.odb_base = odb_base
         self.npools = npools
@@ -47,7 +29,7 @@ class Odb1Base():
                 "hh": self.basetime.strftime("%H"),
                 "MM": self.basetime.strftime("%M"),
                 "ss": self.basetime.strftime("%S"),
-                "OBSTYPE": ""
+                "OBSTYPE": "",
             }
         self.macros = macros
 
@@ -64,8 +46,9 @@ class Odb1Base():
             var = var.replace(f"@{macro}@", self.macros[macro])
         return var
 
-class Odb1BaseFromFiles(Odb1Base):
 
+class Odb1BaseFromFiles(Odb1Base):
+    """Creates an Odb1Base object from existing ODB1 files."""
     def __init__(
         self,
         odb_dir,
@@ -73,18 +56,11 @@ class Odb1BaseFromFiles(Odb1Base):
         basetime,
         npools,
     ):
-        Odb1Base.__init__(
-            self,
-            odb_dir,
-            odb_base,
-            basetime,
-            npools
-        )
-
+        Odb1Base.__init__(self, odb_dir, odb_base, basetime, npools)
 
 
 class Odb1(Odb1Base):
-
+    """ODB1 base class with methods to create ODB1 from tools like BATOR and ObsConvert."""
     def __init__(
         self,
         wdir,
@@ -97,13 +73,7 @@ class Odb1(Odb1Base):
     ):
         if obstype is not None:
             odb_base = f"{odb_base}.{obstype}"
-        Odb1Base.__init__(
-            self,
-            wdir,
-            odb_base,
-            basetime,
-            npools
-        )
+        Odb1Base.__init__(self, wdir, odb_base, basetime, npools)
         self.wrk = wdir
         self.fmanager = fmanager
         self.obstype = obstype
@@ -133,8 +103,9 @@ class Odb1(Odb1Base):
         ioassign_env = self.rte.copy()
         env_path = ioassign_env.get("PATH", "")
         glob_path = os.environ.get("PATH", "")
-        ioassign_env["PATH"] = f"{ioassign_path}{os.pathsep}" \
-            f"{env_path}{os.pathsep}{glob_path}"
+        ioassign_env["PATH"] = (
+            f"{ioassign_path}{os.pathsep}{env_path}{os.pathsep}{glob_path}"
+        )
 
         print(ioassign_env)
         cmd = f"{script} -l{self.odb_base} -n{self.npools}"
@@ -150,25 +121,47 @@ class Odb1(Odb1Base):
             )
         logger.info("Bator: IOASSIGN created at {}", ioassign_file)
 
+    def run_odb1_binary(self, binary, wrapper="", dump_env=True):
+        """Run a binary with the ODB1 environment.
 
-    def run(self, binary, wrapper=""):
+        Args:
+            binary (str): Path to the binary to run.
+            wrapper (str, optional): Wrapper command to prepend. Defaults to "".
+            dump_env (bool, optional): Whether to dump the environment to a file. Defaults to True.
 
+        Raises:
+            RuntimeError: If the binary execution fails.
+        """
         rte = self.rte.copy()
-        rte.update({
-            "ODB_FEBINPATH": f"{binary}"
-        })
+        rte.update({"ODB_FEBINPATH": f"{binary}"})
 
         # Is this needed?
-        with open("env_dump.sh", "w") as fh:
-            for key, value in self.rte.items():
-                fh.write(f'export {key}="{value}"\n')
+        if dump_env:
+            with open("env_dump.sh", mode="w", encoding="utf-8") as fh:
+                for key, value in self.rte.items():
+                    fh.write(f'export {key}="{value}"\n')
 
         try:
             BatchJob(rte, wrapper=wrapper).run(f"{binary}")
         except RuntimeError as exc:
-            logger.error("Bator: execution failed with error: {}", exc)
-            raise
+            logger.error("{}: execution failed with error: {}", binary, exc)
+            raise RuntimeError(f"{binary} execution failed: {exc}") from exc
 
+    def run_script(self, cmd, wrapper=""):
+        """Run a script with the ODB1 environment.
+
+        Args:
+            cmd (str): Command to run.
+            wrapper (str, optional): Wrapper command to prepend. Defaults to "".
+        
+        Raises:
+            RuntimeError: If the command execution fails.
+        """
+        try:
+            BatchJob(self.rte, wrapper=wrapper).run(f"{cmd}")
+        except RuntimeError as exc:
+            logger.error("Script {}: execution failed with error: {}", cmd, exc)
+            raise RuntimeError(f"Script {cmd} execution failed: {exc}") from exc
 
     def has_observations(self, ecma_dir):
         """True if any pool of *ecma_dir* holds a non-empty `hdr` table file.Collapse commentComment on line R20trygveasp commented on Dec 11, 2026 trygveaspon Dec 11, 2026PendingCollaboratorMore actionsSounds like a nice feature! Should be taken into my ODB1 object.ReactWrite a reply
@@ -193,25 +186,18 @@ class Odb1(Odb1Base):
                     return True
         return False
 
+    def find_bases_to_merge(self, bases_to_merge):
+        """Find available subbases to merge.
 
-    def merge_bases(self, bases_to_merge, binaries, window_shift, window_len, wrapper=""):
-        """Merge a list of successfully completed BATOR subbases into one ECMA ODB.
+        Args:
+            bases_to_merge (list): List of bases to merge.
 
+        Raises:
+            RuntimeError: If no subbases are found.
+
+        Returns:
+            list: List of found subbases.
         """
-        # Symlink tools from binary dict
-        tools = ["shuffle", "merge_ioassign", "create_ioassign", "ioassign"]
-        for tool in tools:
-            try:
-                binpath = binaries[tool]
-            except KeyError:
-                raise RuntimeError(f"merge_bases: missing binary for {tool}") from KeyError
-
-            self.fmanager.input(
-                binpath,
-                tool,
-                provider_id="symlink",
-            )
-
         # --- collect available BATOR subbases for this stream ---
         found_bases = []
 
@@ -249,48 +235,102 @@ class Odb1(Odb1Base):
                 found_bases.append(base)
 
         if not found_bases:
-            raise RuntimeError(
-                f"OdbMerge: no BATOR subbases found"
+            raise RuntimeError("OdbMerge: no BATOR subbases found")
+        return found_bases
+
+    def merge_bases(self, bases_to_merge, binaries, window_shift, window_len, wrapper=""):
+        """Merge a list of successfully completed subbases into one ECMA ODB."""
+        # Symlink tools from binary dict
+        # TODO: Do we need to symlink the binaries?
+        tools = ["shuffle", "merge_ioassign", "create_ioassign", "ioassign"]
+        for tool in tools:
+            try:
+                binpath = binaries[tool]
+            except KeyError:
+                raise RuntimeError(
+                    f"merge_bases: missing binary for {tool}"
+                ) from KeyError
+
+            self.fmanager.input(
+                binpath,
+                tool,
+                provider_id="symlink",
             )
 
-        with open("bases2merge", "w") as fh:
-            fh.write("\n".join(b.odb_base for b in found_bases) + "\n")
-        logger.info("OdbMerge: merging subbases: {}", found_bases)
+        # --- collect available subbases for this stream ---
+        found_bases = self.find_bases_to_merge(bases_to_merge)
 
-        # --- run merge_ioassign then shuffle ---
-        # merge_ioassign: combines IOASSIGN files from all subbases
-        base_list = " ".join(f"-t {b.odb_base}" for b in found_bases)
-        merge_cmd = f"./merge_ioassign -d {self.wrk} {base_list}"
-        self.run(merge_cmd, wrapper=wrapper)
+        # Merge IOASSIGN files from the found subbases into one for the merged ECMA database.
+        self.merge_ioassign(
+            binary="./merge_ioassign", bases_to_merge=found_bases, wrapper=wrapper
+        )
 
+        # Shuffle the merged database.
+        self.shuffle(
+            binary="./shuffle",
+            window_shift=window_shift,
+            window_len=window_len,
+            wrapper=wrapper,
+        )
+
+    def merge_ioassign(self, binary, bases_to_merge, wrapper=""):
+        """Merge IOASSIGN files from a list of BATOR subbases into one.
+
+        Args:
+            binary (str): Path to the merge_ioassign binary.
+            bases_to_merge (list): List of Bator objects to merge.
+            wrapper (str, optional): Wrapper command to prepend. Defaults to "".
+        """
+        with open("bases2merge", mode="w", encoding="utf-8") as fh:
+            fh.write("\n".join(b.odb_base for b in bases_to_merge) + "\n")
+        logger.info("OdbMerge: merging subbases: {}", bases_to_merge)
+
+        # --- run merge_ioassign ---
+        base_list = " ".join(f"-t {b.odb_base}" for b in bases_to_merge)
+        merge_cmd = f"{binary} -d {self.wrk} {base_list}"
+        self.run_script(merge_cmd, wrapper=wrapper)
+
+    def shuffle(
+        self,
+        binary,
+        window_shift,
+        window_len,
+        wrapper="",
+        input_base="ECMA",
+        output_base="ECMA",
+    ):
+        """Shuffle the merged ECMA ODB into a single pool.
+
+        Args:
+            binary (str): Path to the shuffle binary.
+            window_shift (timedelta): Time shift to apply to basetime for the shuffle window.
+            window_len (timedelta): Length of the shuffle window.
+            wrapper (str, optional): Wrapper command to prepend. Defaults to "".
+        """
         # ficdate: window around basetime using config window parameters
         datemin = (self.basetime + window_shift).strftime("%Y%m%d%H%M%S")
-        datemax = (
-            self.basetime + window_shift + window_len
-        ).strftime("%Y%m%d%H%M%S")
-        with open("ficdate", "w") as fh:
+        datemax = (self.basetime + window_shift + window_len).strftime("%Y%m%d%H%M%S")
+        with open("ficdate", mode="w", encoding="utf-8") as fh:
             fh.write(f"{datemin}\n{datemax}\n")
 
         # -b1: BATOR always runs as a single process regardless of NPROC.
         # NPROC (= da.da_stream.nbpool for upper air) determines how many shuffle MPI
         # tasks srun launches, which sets the number of output pool files.
-        shuffle_bin_cmd = f"./shuffle -iECMA -oECMA -b1 -a{self.npools}"
-        self.run(shuffle_bin_cmd, wrapper=wrapper)
+        cmd = f"{binary} -i{input_base} -o{output_base} -b1 -a{self.npools}"
+        self.run_odb1_binary(cmd, wrapper=wrapper)
 
-        if not os.path.isdir("ECMA"):
-            raise RuntimeError("OdbMerge: shuffle did not produce an ECMA database.")
+        if not os.path.isdir(output_base):
+            raise RuntimeError(f"OdbMerge: shuffle did not produce an {output_base} database.")
 
     def archive(self, archive_dir):
         """Archive the ECMA output directory to the Bator scratch area."""
         tactusmakedirs(archive_dir, exist_ok=True)
-        archive_path = f"{archive_dir}/{self.out_base}"
-        self.fmanager.output(self.out_base, archive_path)
-        logger.info("Bator: archived {} to {}", self.out_base, archive_path)
-
+        archive_path = f"{archive_dir}/{self.odb_base}"
+        self.fmanager.output(self.odb_base, archive_path)
+        logger.info("ODB1: archived {} to {}", self.odb_base, archive_path)
 
 
 class Bator(Odb1):
-
     def __init__(
         self,
         obstype,
@@ -305,7 +345,7 @@ class Bator(Odb1):
         domain=None,
         redzone=50.0,
         canzone=1500.0,
-        stations=None
+        stations=None,
     ):
         self.lamflag = lamflag
         self.domain = domain
@@ -313,14 +353,7 @@ class Bator(Odb1):
         self.canzone = canzone
         self.stations = stations
         Odb1.__init__(
-            self,
-            wdir,
-            odb_base,
-            basetime,
-            npools,
-            odb1_env,
-            fmanager,
-            obstype=obstype
+            self, wdir, odb_base, basetime, npools, odb1_env, fmanager, obstype=obstype
         )
         self.out_base = f"{odb_base}.{self.obstype}"
         self.write_gpssol_list()
@@ -339,7 +372,6 @@ class Bator(Odb1):
         Computes SW corner via LCC projection so the ingestion binary can
         spatially filter observations to the model domain.
         """
-
         obs_flags = [
             ("LAIREP", True),
             ("LDRIBU", True),
@@ -409,13 +441,9 @@ class Bator(Odb1):
         print(self.obstype, bator_name)
 
         with open(f"{self.wrk}/refdata", mode="w", encoding="utf-8") as fh:
-            fh.write(
-                f"{self.obstype:<8} {fmt:<8} {bator_name:<16} {yyyy}{mm}{dd} {rr}\n"
-            )
+            fh.write(f"{self.obstype:<8} {fmt:<8} {bator_name:<16} {yyyy}{mm}{dd} {rr}\n")
         with open(f"{self.wrk}/batormap", mode="w", encoding="utf-8") as fh:
-            fh.write(
-                f"{self.obstype:<8} {self.obstype:<8} {fmt:<8} {bator_name}\n"
-            )
+            fh.write(f"{self.obstype:<8} {self.obstype:<8} {fmt:<8} {bator_name}\n")
 
     def run(self, binary, input_data, wrapper=""):
 
@@ -432,49 +460,24 @@ class Bator(Odb1):
             )
 
 
-class BatorFromConfig(Bator):
-    """_summary_
-
-    Args:
-        Bator (_type_): _description_
-    """
-    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA"):
-
-        basetime = as_datetime(config["general.times.basetime"])
-        nbpools = config.get("da.nbpool", 12)
-        odb1_env = config.get("da.bator.odb1_env", {})
-        redzone = float(config.get("da.bator_redzone", 50.0))
-        canzone = float(config.get("da.bator_canzone", 1500.0))
-        domain = RotLambertDomainFromConfig(config)
-        stations = config.get("da.gpssol_stations", [])
-        fmanager = FileManager(config)
-
-        Bator.__init__(
-            self,
-            obstype,
-            wdir,
-            odb_base,
-            basetime,
-            nbpools,
-            odb1_env,
-            local_name,
-            fmanager,
-            lamflag=True,
-            domain=domain,
-            redzone=redzone,
-            canzone=canzone,
-            stations=stations
-        )
-
-
 class ObsConvert(Bator):
     """Run ObsConvert to convert ECMA ODB to other formats (e.g. BUFR, NetCDF)."""
 
-    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA"):
-        basetime = as_datetime(config["general.times.basetime"])
-        nbpools = config.get("da.nbpool", 12)
-        odb1_env = config.get("da.bator.odb1_env", {})
-        fmanager = FileManager(config)
+    def __init__(self,
+        obstype,
+        wdir,
+        odb_base,
+        basetime,
+        npools,
+        odb1_env,
+        local_name,
+        fmanager,
+        lamflag=True,
+        domain=None,
+        redzone=50.0,
+        canzone=1500.0,
+        stations=None
+    ):
 
         Bator.__init__(
             self,
@@ -482,8 +485,13 @@ class ObsConvert(Bator):
             wdir,
             odb_base,
             basetime,
-            nbpools,
+            npools,
             odb1_env,
             local_name,
-            fmanager
+            fmanager,
+            lamflag=lamflag,
+            domain=domain,
+            redzone=redzone,
+            canzone=canzone,
+            stations=stations,
         )

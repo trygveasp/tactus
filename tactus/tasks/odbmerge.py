@@ -10,7 +10,7 @@ import shutil
 
 from ..datetime_utils import as_datetime, split_date
 from ..logs import logger
-from ..obs_utils import Observations, odb_io_env
+from ..obs_utils import Observations
 from ..os_utils import tactusmakedirs
 from .base import Task
 from .batch import BatchJob
@@ -88,39 +88,35 @@ class OdbMerge(Task):
 
         # --- ODB environment ---
         rte = dict(os.environ)
-        rte.update(
-            {
-                "TO_ODB_ECMWF": "0",
-                "TO_ODB_SWAPOUT": "0",
-                "ODB_DEBUG": "0",
-                "ODB_CTX_DEBUG": "0",
-                "ODB_REPRODUCIBLE_SEQNO": "2",
-                "ODB_STATIC_LINKING": "1",
-                "ODB_IO_METHOD": "4",
-                "ODB_IO_FILESIZE": "128",
-                "ODB_IO_GRPSIZE": str(self.nbpool),
-                "EC_PROFILE_HEAP": "0",
-                "F_RECLUNIT": "BYTE",
-                "F_UFMTENDIAN": "big",
-                "ODB_ANALYSIS_DATE": f"{yyyy}{mm}{dd}",
-                "ODB_ANALYSIS_TIME": f"{rr}0000",
-                "TIME_INIT_YYYYMMDD": f"{yyyy}{mm}{dd}",
-                "TIME_INIT_HHMMSS": f"{rr}0000",
-                "ODB_FEBINPATH": bin_dir,
-                "ODB_CMA": "ECMA",
-                "BATOR_NBSLOT": "1",
-                # merge_ioassign writes the merged IOASSIGN into wdir/ECMA/,
-                # so ODB_SRCPATH_ECMA must point there (not to wdir).
-                "SWAPP_ODB_IOASSIGN": os.path.join(self.wdir, "ECMA", "IOASSIGN"),
-                "ODB_SRCPATH_ECMA": os.path.join(self.wdir, "ECMA"),
-                "ODB_DATAPATH_ECMA": os.path.join(self.wdir, "ECMA"),
-                "ODB_ECMA_CREATE_POOLMASK": "1",
-                "ODB_ECMA_POOLMASK_FILE": os.path.join(
-                    self.wdir, "ECMA", "ECMA.poolmask"
-                ),
-                "IOASSIGN": os.path.join(self.wdir, "ECMA", "IOASSIGN"),
-            }
-        )
+        rte.update({
+            "TO_ODB_ECMWF": "0",
+            "TO_ODB_SWAPOUT": "0",
+            "ODB_DEBUG": "0",
+            "ODB_CTX_DEBUG": "0",
+            "ODB_REPRODUCIBLE_SEQNO": "2",
+            "ODB_STATIC_LINKING": "1",
+            "ODB_IO_METHOD": "4",
+            "ODB_IO_FILESIZE": "128",
+            "ODB_IO_GRPSIZE": str(self.nbpool),
+            "EC_PROFILE_HEAP": "0",
+            "F_RECLUNIT": "BYTE",
+            "F_UFMTENDIAN": "big",
+            "ODB_ANALYSIS_DATE": f"{yyyy}{mm}{dd}",
+            "ODB_ANALYSIS_TIME": f"{rr}0000",
+            "TIME_INIT_YYYYMMDD": f"{yyyy}{mm}{dd}",
+            "TIME_INIT_HHMMSS": f"{rr}0000",
+            "ODB_FEBINPATH": bin_dir,
+            "ODB_CMA": "ECMA",
+            "BATOR_NBSLOT": "1",
+            # merge_ioassign writes the merged IOASSIGN into wdir/ECMA/,
+            # so ODB_SRCPATH_ECMA must point there (not to wdir).
+            "SWAPP_ODB_IOASSIGN": os.path.join(self.wdir, "ECMA", "IOASSIGN"),
+            "ODB_SRCPATH_ECMA": os.path.join(self.wdir, "ECMA"),
+            "ODB_DATAPATH_ECMA": os.path.join(self.wdir, "ECMA"),
+            "ODB_ECMA_CREATE_POOLMASK": "1",
+            "ODB_ECMA_POOLMASK_FILE": os.path.join(self.wdir, "ECMA", "ECMA.poolmask"),
+            "IOASSIGN": os.path.join(self.wdir, "ECMA", "IOASSIGN"),
+        })
 
         # --- run merge_ioassign then shuffle ---
         # merge_ioassign: combines IOASSIGN files from all subbases

@@ -52,7 +52,7 @@ class OdbFamily(EcflowSuiteFamily):
         input_template,
         ecf_files,
         obs_types: List[str],
-        task_class: str = "Obsconvert",
+        task_class: str = "ObsconvertNew",
         da_stream: str = "surface",
         family_name: str = "Odb",
         trigger=None,

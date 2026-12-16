@@ -17,7 +17,9 @@
     "files": [
       "LISTE_NOIRE_DIAP",
       "LISTE_LOC",
-      {"aldnml_param_bator": "param.cfg"},
+      {
+        "aldnml_param_bator": "param.cfg"
+      },
       "namelist_rgb",
       "list_gpssol"
     ]

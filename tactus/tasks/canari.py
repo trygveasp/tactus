@@ -1,5 +1,5 @@
-"""Canari — surface OI analysis using MASTERODB (configuration 701).
-"""
+"""Canari — surface OI analysis using MASTERODB (configuration 701)."""
+
 import json
 import os
 import shutil
@@ -9,15 +9,13 @@ from ..datetime_utils import as_datetime
 from ..initial_conditions import InitialConditions
 from ..logs import logger
 from ..namelist import NamelistGenerator
+from ..odbtools import Odb1
 from ..os_utils import tactusmakedirs
 from .base import Task
-from .batch import BatchJob
-from ..odbtools import Odb1
 
 
 class Canari(Task):
-    """Run CANARI surface analysis (OI, MASTERODB conf 701).
-    """
+    """Run CANARI surface analysis (OI, MASTERODB conf 701)."""
 
     def __init__(self, config):
         """Construct Canari task.
@@ -106,7 +104,13 @@ class Canari(Task):
         # Delegate to the same logic used by Initialization/FirstGuess so
         # that cold-start, restart, and cycling modes are all handled correctly.
         fg_atm, fg_sfx = InitialConditions(self.config).find_initial_files()
-        for link in ["ICMSHCYCLINIT", "ICMGGCYCLINIT", "ELSCFCYCLALBC000", "ELSCFANALALBC000", "ICMSHANALINIT"]:
+        for link in [
+            "ICMSHCYCLINIT",
+            "ICMGGCYCLINIT",
+            "ELSCFCYCLALBC000",
+            "ELSCFANALALBC000",
+            "ICMSHANALINIT",
+        ]:
             if not os.path.lexists(link):
                 os.symlink(fg_atm, link)
         logger.info("Canari: atmospheric first guess {}", fg_atm)

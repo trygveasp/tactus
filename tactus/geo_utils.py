@@ -131,11 +131,12 @@ class Projection:
         }
 
 
-class LambertDomain():
+class LambertDomain:
     """Domain class."""
 
-    def __init__(self, name, proj, nimax, njmax, xdx, xdy, xloncen, xlatcen,
-                 ilone=0, ilate=0):
+    def __init__(
+        self, name, proj, nimax, njmax, xdx, xdy, xloncen, xlatcen, ilone=0, ilate=0
+    ):
         """Construct domain.
 
         Args:
@@ -169,7 +170,6 @@ class LambertDomain():
         Returns:
             dict: Domain properties
         """
-
         xloncen, xlatcen = self.proj.geographic2cartessian(self.xloncen, self.xlatcen)
 
         x_0 = float(xloncen) - (0.5 * ((float(self.nimax) - 1.0) * self.xdx))
@@ -225,5 +225,6 @@ class LambertDomainFromConfig(LambertDomain):
         xloncen = config["domain.xloncen"]
         ilone = config["domain.ilone"]
         ilate = config["domain.ilate"]
-        super().__init__(name, proj, nimax, njmax, xdx, xdy, xloncen, xlatcen,
-                         ilone=ilone, ilate=ilate)
+        super().__init__(
+            name, proj, nimax, njmax, xdx, xdy, xloncen, xlatcen, ilone=ilone, ilate=ilate
+        )

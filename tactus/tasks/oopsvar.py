@@ -1,5 +1,5 @@
-"""OopsVar task — OOPS-based 3D-Var (screening + minimization via OOVAR).
-"""
+"""OopsVar task — OOPS-based 3D-Var (screening + minimization via OOVAR)."""
+
 import datetime
 import glob
 import os
@@ -115,9 +115,7 @@ class OopsVar(Task):
 
         # --- ECMA ODB ---
         if not os.path.isdir(odb_dir):
-            raise FileNotFoundError(
-                f"OopsVar: merged ECMA ODB not found at {odb_dir}"
-            )
+            raise FileNotFoundError(f"OopsVar: merged ECMA ODB not found at {odb_dir}")
         shutil.copytree(odb_dir, "ECMA", symlinks=True)
 
         # --- CCMA skeleton via create_ioassign (serial) ---
@@ -140,8 +138,12 @@ class OopsVar(Task):
             )
         shutil.copy2(surface_file, "ICMSHOOPS+0000")
         for link_name in (
-            "ICMSHMINIIMIN", "ICMSHMINIINIT", "ICMRFMINI0000",
-            "ICMSHOOPSINIT", "MXMINI999+0000", "ICMSHOOPSIMIN",
+            "ICMSHMINIIMIN",
+            "ICMSHMINIINIT",
+            "ICMRFMINI0000",
+            "ICMSHOOPSINIT",
+            "MXMINI999+0000",
+            "ICMSHOOPSIMIN",
             "ICMSHSCREINIT",
         ):
             if not os.path.lexists(link_name):
@@ -167,8 +169,16 @@ class OopsVar(Task):
                 logger.warning("OopsVar: B-matrix file not found: {}", src)
 
         # --- constant links ---
-        const_globs = ["ATLAS_*", "ATLAS*", "errgrib*", "MCICA", "RAD*", "amv_*",
-                       "bcor_noaa.dat", "bcor_meto.dat"]
+        const_globs = [
+            "ATLAS_*",
+            "ATLAS*",
+            "errgrib*",
+            "MCICA",
+            "RAD*",
+            "amv_*",
+            "bcor_noaa.dat",
+            "bcor_meto.dat",
+        ]
         for pattern in const_globs:
             for src in glob.glob(os.path.join(self.da_const_dir, pattern)):
                 link = os.path.basename(src)
@@ -187,48 +197,46 @@ class OopsVar(Task):
 
         # --- ODB environment ---
         rte = dict(os.environ)
-        rte.update(
-            {
-                "EC_MEMINFO": "0",
-                "EC_LINUX_TRBK": "1",
-                "EC_MPI_ATEXIT": "0",
-                "EC_PROFILE_HEAP": "0",
-                "OOPS_LOGFILE": "oops.log",
-                "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "1"),
-                "F_UFMTENDIAN": "big",
-                "F_RECLUNIT": "BYTE",
-                "MKL_DYNAMIC": "FALSE",
-                "DR_HOOK": "0",
-                "DR_HOOK_SILENT": "1",
-                "DR_HOOK_IGNORE_SIGNALS": "-1",
-                # ODB
-                "ODB_STATIC_LINKING": "1",
-                "TO_ODB_ECMWF": "0",
-                "ODB_TRACE_FILE": "List_odb",
-                "TO_ODB_DEBUG": "0",
-                "ODB_TRACE_PROC": "0",
-                "ODB_IO_METHOD": "4",
-                "ODB_IO_FILESIZE": "128",
-                "ODB_IO_GRPSIZE": str(self.nbpool),
-                "BATOR_NBSLOT": str(self.config.get("da.bator_nbslot", 1)),
-                "ODB_CCMA_CREATE_DIRECT": "1",
-                "BATOR_WINDOW_LEN": str(self.config.get("da.bator_window_len", 180)),
-                "BATOR_WINDOW_SHIFT": str(self.config.get("da.bator_window_shift", -90)),
-                "BATOR_SLOT_LEN": str(self.config.get("da.bator_slot_len", 0)),
-                "BATOR_CENTER_LEN": "0",
-                "ODB_SRCPATH_RSTBIAS": os.path.join(self.wdir, "ECMA"),
-                "ODB_SRCPATH_ECMA": os.path.join(self.wdir, "ECMA"),
-                "ODB_DATAPATH_ECMA": os.path.join(self.wdir, "ECMA"),
-                "ODB_SRCPATH_CCMA": os.path.join(self.wdir, "CCMA"),
-                "ODB_DATAPATH_CCMA": os.path.join(self.wdir, "CCMA"),
-                "ODB_CCMA_CREATE_POOLMASK": "1",
-                "ODB_CCMA_POOLMASK_FILE": os.path.join(self.wdir, "CCMA", "CCMA.poolmask"),
-                "ODB_CMA": "CCMA",
-                "IOASSIGN": os.path.join(self.wdir, "IOASSIGN"),
-                "RTTOV_COEFDIR": self.rttov_coef_dir,
-                "PATH": f"{os.getcwd()}:{rte.get('PATH', '')}",
-            }
-        )
+        rte.update({
+            "EC_MEMINFO": "0",
+            "EC_LINUX_TRBK": "1",
+            "EC_MPI_ATEXIT": "0",
+            "EC_PROFILE_HEAP": "0",
+            "OOPS_LOGFILE": "oops.log",
+            "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "1"),
+            "F_UFMTENDIAN": "big",
+            "F_RECLUNIT": "BYTE",
+            "MKL_DYNAMIC": "FALSE",
+            "DR_HOOK": "0",
+            "DR_HOOK_SILENT": "1",
+            "DR_HOOK_IGNORE_SIGNALS": "-1",
+            # ODB
+            "ODB_STATIC_LINKING": "1",
+            "TO_ODB_ECMWF": "0",
+            "ODB_TRACE_FILE": "List_odb",
+            "TO_ODB_DEBUG": "0",
+            "ODB_TRACE_PROC": "0",
+            "ODB_IO_METHOD": "4",
+            "ODB_IO_FILESIZE": "128",
+            "ODB_IO_GRPSIZE": str(self.nbpool),
+            "BATOR_NBSLOT": str(self.config.get("da.bator_nbslot", 1)),
+            "ODB_CCMA_CREATE_DIRECT": "1",
+            "BATOR_WINDOW_LEN": str(self.config.get("da.bator_window_len", 180)),
+            "BATOR_WINDOW_SHIFT": str(self.config.get("da.bator_window_shift", -90)),
+            "BATOR_SLOT_LEN": str(self.config.get("da.bator_slot_len", 0)),
+            "BATOR_CENTER_LEN": "0",
+            "ODB_SRCPATH_RSTBIAS": os.path.join(self.wdir, "ECMA"),
+            "ODB_SRCPATH_ECMA": os.path.join(self.wdir, "ECMA"),
+            "ODB_DATAPATH_ECMA": os.path.join(self.wdir, "ECMA"),
+            "ODB_SRCPATH_CCMA": os.path.join(self.wdir, "CCMA"),
+            "ODB_DATAPATH_CCMA": os.path.join(self.wdir, "CCMA"),
+            "ODB_CCMA_CREATE_POOLMASK": "1",
+            "ODB_CCMA_POOLMASK_FILE": os.path.join(self.wdir, "CCMA", "CCMA.poolmask"),
+            "ODB_CMA": "CCMA",
+            "IOASSIGN": os.path.join(self.wdir, "IOASSIGN"),
+            "RTTOV_COEFDIR": self.rttov_coef_dir,
+            "PATH": f"{os.getcwd()}:{rte.get('PATH', '')}",
+        })
 
         # --- run OOVAR ---
         BatchJob(rte, wrapper=self.platform.substitute(self.wrapper)).run(
@@ -267,37 +275,35 @@ class OopsVar(Task):
         # "NBPROC" (no braces) handles the namelist_oops_leftovers style where
         # all parallelism settings are written as bare NBPROC.
         subst = {
-            "{NBPROC}":    str(nproc),
-            "NBPROC":      str(nproc),
-            "{NPRTRV}":    str(self.nprtrv),
-            "{NPRTRW}":    str(self.nprtrw),
-            "{NSTRIN}":    str(self.nstrin),
-            "{NSTROUT}":   str(self.nstrout),
-            "{NPROMA}":    str(self.nproma),
-            "{NPRGPEW}":   str(self.nprgpew),
-            "{NPRGPNS}":   str(self.nprgpns),
-            "{niter}":     str(self.niter),
-            "{nsimu}":     str(self.nsimu),
-            "{rednmc}":    str(self.rednmc),
-            "{LEJK}":      self.lejk,
-            "{LSPRT}":     self.lsprt,
-            "{qlsp}":      self.qlsp,
-            "{qlgp}":      self.qlgp,
-            "{NSMAXJK}":   str(self.nsmaxjk),
-            "{ALPHAKT}":   str(self.alphakt),
+            "{NBPROC}": str(nproc),
+            "NBPROC": str(nproc),
+            "{NPRTRV}": str(self.nprtrv),
+            "{NPRTRW}": str(self.nprtrw),
+            "{NSTRIN}": str(self.nstrin),
+            "{NSTROUT}": str(self.nstrout),
+            "{NPROMA}": str(self.nproma),
+            "{NPRGPEW}": str(self.nprgpew),
+            "{NPRGPNS}": str(self.nprgpns),
+            "{niter}": str(self.niter),
+            "{nsimu}": str(self.nsimu),
+            "{rednmc}": str(self.rednmc),
+            "{LEJK}": self.lejk,
+            "{LSPRT}": self.lsprt,
+            "{qlsp}": self.qlsp,
+            "{qlgp}": self.qlgp,
+            "{NSMAXJK}": str(self.nsmaxjk),
+            "{ALPHAKT}": str(self.alphakt),
             "{ALPHAKVOR}": str(self.alphakvor),
             "{ALPHAKDIV}": str(self.alphakdiv),
-            "{ALPHAKQ}":   str(self.alphakq),
-            "{ALPHAKP}":   str(self.alphakp),
+            "{ALPHAKQ}": str(self.alphakq),
+            "{ALPHAKP}": str(self.alphakp),
             "{PRESINFJK}": str(self.presinfjk),
-            "{PRESUPJK}":  str(self.presupjk),
-            "{NTRUNCJK}":  str(self.ntruncjk),
+            "{PRESUPJK}": str(self.presupjk),
+            "{NTRUNCJK}": str(self.ntruncjk),
         }
 
         # fort.4 from namelist_oops_leftovers template
-        self._fill_template(
-            os.path.join(nd, "namelist_oops_leftovers"), "fort.4", subst
-        )
+        self._fill_template(os.path.join(nd, "namelist_oops_leftovers"), "fort.4", subst)
 
         # Geometry namelists — NPROMA may be hardcoded in the file; substitution
         # is a no-op in that case but harmless.
@@ -312,31 +318,31 @@ class OopsVar(Task):
         if os.path.isfile(tENS_src):
             self._fill_template(tENS_src, "naml_standard_geometry_tENS", geom_subst)
         else:
-            logger.warning("OopsVar: namelist_geometry_tENS not found, skipping (3D-Var only)")
+            logger.warning(
+                "OopsVar: namelist_geometry_tENS not found, skipping (3D-Var only)"
+            )
 
         # OOPS JSON — written as oops.json; date placeholders substituted if present
         json_subst = {
             "{yyyy}": yyyy,
-            "{mm}":   mm,
-            "{dd}":   dd,
-            "{hh}":   rr,
+            "{mm}": mm,
+            "{dd}": dd,
+            "{hh}": rr,
         }
-        self._fill_template(
-            os.path.join(nd, "3dvar.json"), "oops.json", json_subst
-        )
+        self._fill_template(os.path.join(nd, "3dvar.json"), "oops.json", json_subst)
 
         # Namelists linked as-is (no substitution)
         link_map = {
-            "naml_bmatrix":           "naml_bmatrix",
+            "naml_bmatrix": "naml_bmatrix",
             "naml_observations_tlad": "naml_observations_tlad",
-            "naml_observations":      "naml_observations",
-            "naml_traj_model":        "naml_traj_model",
-            "naml_linear_model":      "naml_linear_model",
-            "naml_nonlinear_model":   "naml_nonlinear_model",
-            "naml_oops_write_spec":   "naml_oops_write_spec",
-            "naml_write_analysis":    "naml_write_analysis",
+            "naml_observations": "naml_observations",
+            "naml_traj_model": "naml_traj_model",
+            "naml_linear_model": "naml_linear_model",
+            "naml_nonlinear_model": "naml_nonlinear_model",
+            "naml_oops_write_spec": "naml_oops_write_spec",
+            "naml_write_analysis": "naml_write_analysis",
             "namelist_gom_setup_hres": "namelist_gom_setup_hres",
-            "namelist_gom_setup":      "namelist_gom_setup",
+            "namelist_gom_setup": "namelist_gom_setup",
         }
         for src_name, link_name in link_map.items():
             src = os.path.join(nd, src_name)
@@ -359,9 +365,7 @@ class OopsVar(Task):
         Raises FileNotFoundError if *src_path* does not exist.
         """
         if not os.path.isfile(src_path):
-            raise FileNotFoundError(
-                f"OopsVar: OOPS template not found: {src_path}"
-            )
+            raise FileNotFoundError(f"OopsVar: OOPS template not found: {src_path}")
         text = open(src_path).read()
         for placeholder, value in substitutions.items():
             text = text.replace(placeholder, value)

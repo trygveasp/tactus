@@ -1,7 +1,8 @@
 """Utility for domain handling."""
 
-import pyproj
 from typing import Any, Dict
+
+import pyproj
 
 
 def get_domain(config) -> Dict[str, Any]:
@@ -26,9 +27,7 @@ def get_domain(config) -> Dict[str, Any]:
     }
 
 
-
-class RotLambertDomain():
-
+class RotLambertDomain:
     def __init__(self, domain):
         self.name = domain["name"]
         self.nlon = domain["nimax"]
@@ -60,7 +59,6 @@ class RotLambertDomain():
 
 
 class RotLambertDomainFromConfig(RotLambertDomain):
-
     def __init__(self, config):
         domain = {
             "name": config["domain.name"],

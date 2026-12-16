@@ -1,4 +1,5 @@
 """Observation handling support classes."""
+
 from collections.abc import Mapping
 
 from tactus.datetime_utils import as_timedelta
@@ -99,9 +100,7 @@ def stage_obs(self, obs, obstype, obsprep_dir, basetime):
         return None
 
     fmt = spec.get("format", "")
-    local_name = (
-        f"{fmt}.{obstype}" if fmt else spec.get("local_name", obstype)
-    )
+    local_name = f"{fmt}.{obstype}" if fmt else spec.get("local_name", obstype)
     src = os.path.join(obsprep_dir, local_name)
     if not os.path.isfile(src):
         logger.info(
@@ -128,9 +127,10 @@ def copy_obsoul_fixed_header(src, local_name, basetime):
     hhmmss = basetime.strftime("%H") + "0000"
     yyyymmdd = basetime.strftime("%Y%m%d")
     cohhect_header = f"    {yyyymmdd}\t{hhmmss}\n"
-    with open(src, mode="r", encoding="utf-8") as fin, \
-            open(local_name, mode="w", encoding="utf-8") as fout:
-
+    with (
+        open(src, mode="r", encoding="utf-8") as fin,
+        open(local_name, mode="w", encoding="utf-8") as fout,
+    ):
         fin.readline()  # discard original header
         fout.write(cohhect_header)
         for line in fin:

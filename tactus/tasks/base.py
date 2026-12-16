@@ -7,10 +7,80 @@ import shutil
 import socket
 
 from ..config_parser import ConfigParserDefaults
+from ..domain_utils import RotLambertDomainFromConfig
+from ..datetime_utils import as_datetime
 from ..logs import logger
 from ..os_utils import tactusmakedirs
+from ..odbtools import Bator, ObsConvert
 from ..reference_checker import ReferenceCheckManager
 from ..toolbox import FileManager
+
+
+class BatorFromConfig(Bator):
+    """_summary_
+
+    Args:
+        Bator (_type_): _description_
+    """
+
+    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA"):
+
+        basetime = as_datetime(config["general.times.basetime"])
+        nbpools = config.get("da.nbpool", 12)
+        odb1_env = config.get("da.bator.odb1_env", {})
+        redzone = float(config.get("da.bator_redzone", 50.0))
+        canzone = float(config.get("da.bator_canzone", 1500.0))
+        domain = RotLambertDomainFromConfig(config)
+        stations = config.get("da.gpssol_stations", [])
+        fmanager = FileManager(config)
+
+        Bator.__init__(
+            self,
+            obstype,
+            wdir,
+            odb_base,
+            basetime,
+            nbpools,
+            odb1_env,
+            local_name,
+            fmanager,
+            lamflag=True,
+            domain=domain,
+            redzone=redzone,
+            canzone=canzone,
+            stations=stations,
+        )
+
+
+class ObsConvertFromConfig(ObsConvert):
+    """ObsConvert object from a configuration object"""
+
+    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA"):
+        basetime = as_datetime(config["general.times.basetime"])
+        nbpools = config.get("da.nbpool", 12)
+        odb1_env = config.get("da.bator.odb1_env", {})
+        redzone = float(config.get("da.bator_redzone", 50.0))
+        canzone = float(config.get("da.bator_canzone", 1500.0))
+        domain = RotLambertDomainFromConfig(config)
+        stations = config.get("da.gpssol_stations", [])
+        fmanager = FileManager(config)
+
+        ObsConvert.__init__(
+            self,
+            obstype,
+            wdir,
+            odb_base,
+            basetime,
+            nbpools,
+            odb1_env,
+            local_name,
+            fmanager,
+            lamflag=True,
+            domain=domain,
+            redzone=redzone,
+            canzone=canzone,
+            stations=stations
+        )
 
 
 def _get_name(cname, cls, suffix, attrname="__plugin_name__"):

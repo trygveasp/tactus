@@ -1,15 +1,12 @@
-from logging import config
 import os
 
 import pytest
 
-from tactus.config_parser import ParsedConfig, ConfigParserDefaults
-from tactus.odbtools import BatorFromConfig, Odb1, Odb1BaseFromFiles
-from tactus.tasks import obsconvert
-from tactus.datetime_utils import as_timedelta, as_datetime
-from tactus.toolbox import FileManager
+from tactus.datetime_utils import as_datetime, as_timedelta
 from tactus.logs import logger
-
+from tactus.odbtools import Odb1, Odb1BaseFromFiles
+from tactus.tasks.base import ObsConvertFromConfig, BatorFromConfig
+from tactus.toolbox import FileManager
 
 da_config = {
     "general": {
@@ -36,9 +33,7 @@ da_config = {
             }
         }
     },
-    "pgd": {
-        "one_decade": True
-    }
+    "pgd": {"one_decade": True},
 }
 
 
@@ -53,6 +48,7 @@ def fixture_ioassign_binary(tmpdir):
     os.chmod(dummy_binary, 0o755)
     return dummy_binary
 
+
 @pytest.fixture(name="ioassign_binary_failing")
 def fixute_ioassign_binary_failing(tmpdir):
     dummy_binary = f"{tmpdir}/bin/IOASSIGN_FAILING"
@@ -65,6 +61,7 @@ def fixute_ioassign_binary_failing(tmpdir):
     os.chmod(dummy_binary, 0o755)
     return dummy_binary
 
+
 @pytest.fixture(name="dummy_merge_script")
 def fixture_dummy_merge_script(tmpdir):
     dummy_script = f"{tmpdir}/bin/merge_ioassign"
@@ -73,11 +70,12 @@ def fixture_dummy_merge_script(tmpdir):
         fhandler.write("#!/bin/bash\n")
         fhandler.write("echo 'Mock merge_ioassign called'\n")
         fhandler.write("mkdir -p ECMA\n")
-        fhandler.write("echo \"dd\" > ECMA/ECMA.dd\n")
+        fhandler.write('echo "dd" > ECMA/ECMA.dd\n')
         fhandler.write("mkdir -p ECMA/1\n")
-        fhandler.write("echo \"hdr\" > ECMA/1/hdr\n")
+        fhandler.write('echo "hdr" > ECMA/1/hdr\n')
     os.chmod(dummy_script, 0o755)
     return dummy_script
+
 
 @pytest.fixture(name="dummy_shuffle_script")
 def fixture_dummy_shuffle_script(tmpdir):
@@ -89,6 +87,7 @@ def fixture_dummy_shuffle_script(tmpdir):
     os.chmod(dummy_script, 0o755)
     return dummy_script
 
+
 @pytest.fixture(name="obsconvert_binary")
 def fixture_obsconvert_binary(tmpdir):
     dummy_binary = tmpdir + "/obsconvert.x"
@@ -96,11 +95,12 @@ def fixture_obsconvert_binary(tmpdir):
         fhandler.write("#!/bin/bash\n")
         fhandler.write("echo 'Mock OBSCONVERT called'\n")
         fhandler.write("touch ECMA.synop\n")
-        fhandler.write("echo \"dd\" > ECMA.synop/ECMA.dd\n")
+        fhandler.write('echo "dd" > ECMA.synop/ECMA.dd\n')
         fhandler.write("mkdir -p ECMA.synop/1\n")
-        fhandler.write("echo \"hdr\" > ECMA.synop/1/hdr\n")
+        fhandler.write('echo "hdr" > ECMA.synop/1/hdr\n')
     os.chmod(dummy_binary, 0o755)
     return dummy_binary
+
 
 @pytest.fixture(name="obsconvert_binary_failing")
 def fixture_obsconvert_binary_failing(tmpdir):
@@ -112,6 +112,7 @@ def fixture_obsconvert_binary_failing(tmpdir):
         fhandler.write("exit 1\n")
     os.chmod(dummy_binary, 0o755)
     return dummy_binary
+
 
 def create_ioassign(tmpdir, base, pools):
     dummy_script = f"{tmpdir}/create_ioassign_{base}_{pools}"
@@ -131,15 +132,13 @@ def create_ioassign(tmpdir, base, pools):
 def fixture_input_data(tmpdir):
 
     input_data = {
-      "obs_ingest": {
-        "path": "/dev",
-        "files": [
-          {
-            "null": "param.cfg"
-          },
-          "null",
-        ]
-      }
+        "obs_ingest": {
+            "path": "/dev",
+            "files": [
+                {"null": "param.cfg"},
+                "null",
+            ],
+        }
     }
     return input_data
 
@@ -147,39 +146,47 @@ def fixture_input_data(tmpdir):
 @pytest.fixture(name="output_data")
 def fixture_output_data(tmpdir):
     return {
-      "obs_ingest": {
-        "path": f"{tmpdir}/odb_archive",
-        "files": [
-          {
-            "": "param.cfg"
-          },
-          "ECMA.synop",
-        ]
-      }
+        "obs_ingest": {
+            "path": f"{tmpdir}/odb_archive",
+            "files": [
+                {"": "param.cfg"},
+                "ECMA.synop",
+            ],
+        }
     }
 
 
 def test_bator(
-        mocker, tmpdir, ioassign_binary, obsconvert_binary, input_data,
-        output_data, default_config, dummy_merge_script, dummy_shuffle_script):
+    mocker,
+    tmpdir,
+    ioassign_binary,
+    obsconvert_binary,
+    input_data,
+    output_data,
+    default_config,
+    dummy_merge_script,
+    dummy_shuffle_script,
+):
 
     def create_ioassign_mock(self, script, binary, wrapper=""):
         # mock the create_ioassign method to avoid running the actual command
-        print(f"Mocked create_ioassign called with script: {script}, binary: {binary}, wrapper: {wrapper}")
+        print(
+            f"Mocked create_ioassign called with script: {script}, binary: {binary}, wrapper: {wrapper}"
+        )
 
-    #mocker.patch("tactus.odbtools.Odb1.create_ioassign", new=create_ioassign_mock)
+    # mocker.patch("tactus.odbtools.Odb1.create_ioassign", new=create_ioassign_mock)
 
     logger.enable("tactus")
     config = default_config
     config = config.copy(
-            update={
-                "general": {
-                    "times": {
-                        "validtime":  "2024-06-01T00:00:00Z",
-                        "basetime":  "2024-06-01T00:00:00Z"
-                    }
+        update={
+            "general": {
+                "times": {
+                    "validtime": "2024-06-01T00:00:00Z",
+                    "basetime": "2024-06-01T00:00:00Z",
                 }
             }
+        }
     )
     print(config["da"])
     print(config["da.odb1_env"])
@@ -212,7 +219,7 @@ def test_bator(
         basetime=basetime,
         npools=2,
         odb1_env=config["da.odb1_env"],
-        fmanager=fmanager
+        fmanager=fmanager,
     )
     window_shift = as_timedelta(config["da.upper_air.bator_window_shift"])
     window_len = as_timedelta(config["da.upper_air.bator_window_len"])
@@ -221,7 +228,7 @@ def test_bator(
         "ioassign": ioassign_binary,
         "shuffle": dummy_shuffle_script,
         "merge_ioassign": dummy_merge_script,
-        "create_ioassign": dummy_script
+        "create_ioassign": dummy_script,
     }
     merged_ecma.merge_bases(
         [bator2], binaries, window_shift=window_shift, window_len=window_len
