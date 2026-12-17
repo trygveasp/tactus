@@ -8,12 +8,11 @@ from .domain_utils import RotLambertDomainFromConfig
 from .logs import logger
 from .os_utils import tactusmakedirs
 from .tasks.batch import BatchJob
-from .toolbox import FileManager
 
 
-class Odb1Base:
-    """ ODB1 base class. """
-    def __init__(self, odb_dir, odb_base, basetime, npools, macros=None):
+class Odb1Env:
+    """ ODB1 environment class. """
+    def __init__(self, odb1_env, odb_dir, odb_base, basetime, npools, macros=None):
         self.odb_dir = odb_dir
         self.odb_base = odb_base
         self.npools = npools
@@ -32,6 +31,10 @@ class Odb1Base:
                 "OBSTYPE": "",
             }
         self.macros = macros
+        odb_env = {}
+        for key, val in odb1_env.items():
+            odb_env[key.upper()] = self.substitute_val(str(val))
+        self.rte = odb_env
 
     def substitute_val(self, var):
         """Substitute variables in a string using the ODB1 environment.
@@ -47,19 +50,7 @@ class Odb1Base:
         return var
 
 
-class Odb1BaseFromFiles(Odb1Base):
-    """Creates an Odb1Base object from existing ODB1 files."""
-    def __init__(
-        self,
-        odb_dir,
-        odb_base,
-        basetime,
-        npools,
-    ):
-        Odb1Base.__init__(self, odb_dir, odb_base, basetime, npools)
-
-
-class Odb1(Odb1Base):
+class Odb1():
     """ODB1 base class with methods to create ODB1 from tools like BATOR and ObsConvert."""
     def __init__(
         self,
@@ -70,17 +61,18 @@ class Odb1(Odb1Base):
         odb1_env,
         fmanager,
         obstype=None,
+        macros=None,
     ):
         if obstype is not None:
             odb_base = f"{odb_base}.{obstype}"
-        Odb1Base.__init__(self, wdir, odb_base, basetime, npools)
+
         self.wrk = wdir
+        self.odb_base = odb_base
+        self.basetime = basetime
         self.fmanager = fmanager
         self.obstype = obstype
-        odb_env = {}
-        for key, val in odb1_env.items():
-            odb_env[key.upper()] = self.substitute_val(str(val))
-        self.rte = odb_env
+        self.odb1_env = Odb1Env(odb1_env, wdir, odb_base, basetime, npools, macros=macros)
+        self.npools = self.odb1_env.npools
 
     def create_ioassign(self, script, binary, wrapper=""):
         """Create IOASSIGN with script and IOASSIGN binary
@@ -330,7 +322,34 @@ class Odb1(Odb1Base):
         logger.info("ODB1: archived {} to {}", self.odb_base, archive_path)
 
 
+class Odb1BaseFromFiles(Odb1):
+    """Creates an Odb1Env object from existing ODB1 files."""
+    def __init__(
+        self,
+        odb1_env,
+        odb_dir,
+        odb_base,
+        basetime,
+        npools,
+        fmanager,
+        obstype=None,
+        macros=None,
+    ):
+        Odb1.__init__(
+            self,
+            odb_dir,
+            odb_base,
+            basetime,
+            npools,
+            odb1_env,
+            fmanager,
+            obstype=obstype,
+            macros=macros
+        )
+
+
 class Bator(Odb1):
+    """Bator way of creating an ODB1 object."""
     def __init__(
         self,
         obstype,
@@ -346,6 +365,7 @@ class Bator(Odb1):
         redzone=50.0,
         canzone=1500.0,
         stations=None,
+        macros=None
     ):
         self.lamflag = lamflag
         self.domain = domain
@@ -353,7 +373,15 @@ class Bator(Odb1):
         self.canzone = canzone
         self.stations = stations
         Odb1.__init__(
-            self, wdir, odb_base, basetime, npools, odb1_env, fmanager, obstype=obstype
+            self,
+            wdir,
+            odb_base,
+            basetime,
+            npools,
+            odb1_env,
+            fmanager,
+            obstype=obstype,
+            macros=macros
         )
         self.out_base = f"{odb_base}.{self.obstype}"
         self.write_gpssol_list()
@@ -445,10 +473,10 @@ class Bator(Odb1):
         with open(f"{self.wrk}/batormap", mode="w", encoding="utf-8") as fh:
             fh.write(f"{self.obstype:<8} {self.obstype:<8} {fmt:<8} {bator_name}\n")
 
-    def run(self, binary, input_data, wrapper=""):
+    def run_odb1_binary(self, binary, input_data, wrapper=""):
 
         self.fmanager.input_data_iterator(input_data)
-        Odb1.run(self, binary, wrapper=wrapper)
+        Odb1.run_odb1_binary(self, binary, wrapper=wrapper)
 
         # --- verify output ---
         ecma_out = f"ECMA.{self.obstype}"
@@ -461,22 +489,24 @@ class Bator(Odb1):
 
 
 class ObsConvert(Bator):
-    """Run ObsConvert to convert ECMA ODB to other formats (e.g. BUFR, NetCDF)."""
+    """Run ObsConvert to convert observations into ODB1 format. For now this is similar to Bator, but may diverge in the future."""
 
-    def __init__(self,
-        obstype,
-        wdir,
-        odb_base,
-        basetime,
-        npools,
-        odb1_env,
-        local_name,
-        fmanager,
-        lamflag=True,
-        domain=None,
-        redzone=50.0,
-        canzone=1500.0,
-        stations=None
+    def __init__(
+            self,
+            obstype,
+            wdir,
+            odb_base,
+            basetime,
+            npools,
+            odb1_env,
+            local_name,
+            fmanager,
+            lamflag=True,
+            domain=None,
+            redzone=50.0,
+            canzone=1500.0,
+            stations=None,
+            macros=None
     ):
 
         Bator.__init__(
@@ -494,4 +524,5 @@ class ObsConvert(Bator):
             redzone=redzone,
             canzone=canzone,
             stations=stations,
+            macros=macros,
         )

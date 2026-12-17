@@ -12,6 +12,7 @@ from ..datetime_utils import as_datetime, split_date, td2min
 from ..logs import logger
 from ..namelist import NamelistGenerator
 from ..obs_utils import Observations, odb_io_env
+from ..odbtools import Odb1BaseFromFiles
 from ..os_utils import tactusmakedirs
 from .base import Task
 from .batch import BatchJob
@@ -108,16 +109,16 @@ class OopsVar(Task):
             if entry.startswith("ECMA.") and not os.path.lexists(entry):
                 os.symlink(os.path.join(odb_dir, entry), entry)
 
-        os.makedirs("CCMA", exist_ok=True)
-        rte_setup = dict(os.environ)
-        rte_setup["PATH"] = f"{self.wdir}:{rte_setup.get('PATH', '')}"
-        BatchJob(rte_setup, wrapper="").run(f"./create_ioassign -lCCMA -n{nproc}")
-        # OOVAR reads one IOASSIGN with both the ECMA and the CCMA entries
-        with open("ECMA/IOASSIGN", "a") as ecma_io, open("IOASSIGN") as ccma_io:
-            ecma_io.write(ccma_io.read())
-        shutil.copy2("ECMA/IOASSIGN", "IOASSIGN")
-        if not os.path.isfile("CCMA/IOASSIGN"):
-            shutil.copy2("ECMA/IOASSIGN", "CCMA/IOASSIGN")
+        #os.makedirs("CCMA", exist_ok=True)
+        #rte_setup = dict(os.environ)
+        #rte_setup["PATH"] = f"{self.wdir}:{rte_setup.get('PATH', '')}"
+        #BatchJob(rte_setup, wrapper="").run(f"./create_ioassign -lCCMA -n{nproc}")
+        ## OOVAR reads one IOASSIGN with both the ECMA and the CCMA entries
+        #with open("ECMA/IOASSIGN", "a") as ecma_io, open("IOASSIGN") as ccma_io:
+        #    ecma_io.write(ccma_io.read())
+        #shutil.copy2("ECMA/IOASSIGN", "IOASSIGN")
+        #if not os.path.isfile("CCMA/IOASSIGN"):
+        #    shutil.copy2("ECMA/IOASSIGN", "CCMA/IOASSIGN")
 
         # --- namelists and the OOPS configuration ---
         for target, output_file in OOVAR_NAMELISTS.items():
@@ -126,51 +127,22 @@ class OopsVar(Task):
         os.symlink("namelist_gom_setup", "namelist_gom_setup_0")
         self._write_oops_json(f"{yyyy}-{mm}-{dd}T{hh}:00:00Z")
 
-        # --- environment ---
-        rte = {
-            **os.environ,
-            "ECKIT_MPI_FORCE": "parallel",
-            "EC_MEMINFO": "0",
-            "EC_LINUX_TRBK": "1",
-            "EC_MPI_ATEXIT": "0",
-            "EC_PROFILE_HEAP": "0",
-            "OOPS_LOGFILE": "oops.log",
-            "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "1"),
-            "F_UFMTENDIAN": "big",
-            "F_RECLUNIT": "BYTE",
-            "MKL_DYNAMIC": "FALSE",
-            "DR_HOOK": "0",
-            "DR_HOOK_SILENT": "1",
-            "DR_HOOK_IGNORE_SIGNALS": "-1",
-            "DR_HOOK_ASSERT_MPI_INITIALIZED": "0",
-            # hretr_conv.F90 expects YYYYMMDDHH
-            "BASETIME": f"{yyyy}{mm}{dd}{hh}",
-            "ODB_ANALYSIS_DATE": f"{yyyy}{mm}{dd}",
-            "ODB_ANALYSIS_TIME": f"{hh}0000",
-            "ODB_STATIC_LINKING": "1",
-            "TO_ODB_ECMWF": "0",
-            "ODB_TRACE_FILE": "List_odb",
-            "TO_ODB_DEBUG": "0",
-            "ODB_TRACE_PROC": "0",
-            **odb_io_env(self.config, self.obs.nbpool),
-            "BATOR_NBSLOT": str(self.obs.bator_nbslot),
-            "BATOR_WINDOW_LEN": td2min(self.obs.bator_window_len),
-            "BATOR_WINDOW_SHIFT": td2min(self.obs.bator_window_shift),
-            "BATOR_SLOT_LEN": td2min(self.obs.bator_slot_len),
-            "BATOR_CENTER_LEN": td2min(self.obs.bator_center_len),
-            "ODB_CCMA_CREATE_DIRECT": "1",
-            "ODB_SRCPATH_RSTBIAS": os.path.join(self.wdir, "ECMA"),
-            "ODB_SRCPATH_ECMA": os.path.join(self.wdir, "ECMA"),
-            "ODB_DATAPATH_ECMA": os.path.join(self.wdir, "ECMA"),
-            "ODB_SRCPATH_CCMA": os.path.join(self.wdir, "CCMA"),
-            "ODB_DATAPATH_CCMA": os.path.join(self.wdir, "CCMA"),
-            "ODB_CCMA_CREATE_POOLMASK": "1",
-            "ODB_CCMA_POOLMASK_FILE": os.path.join(self.wdir, "CCMA", "CCMA.poolmask"),
-            "ODB_CMA": "CCMA",
-            "IOASSIGN": os.path.join(self.wdir, "IOASSIGN"),
-            "RTTOV_COEFDIR": self.platform.substitute(self.rttov_coef_dir),
-            "PATH": f"{self.wdir}:{os.environ.get('PATH', '')}",
-        }
+        # Create the merged ECMA base from files
+        odb1_env = self.config.get("da.odb1_env", {})
+        ecma = Odb1BaseFromFiles(
+            odb1_env,
+            self.wdir,
+            "ECMA",
+            basetime=self.basetime,
+            npools=nproc,
+            fmanager=self.fmanager,
+            macros=self.platform.macros
+        )
+        # Copy ECMA to CCMA
+        ccma_dir = os.path.join(self.wdir, "CCMA")
+        ecma.archive(ccma_dir)
+        rte = os.environ.copy()
+        rte.update(ecma.odb1_env.rte)
 
         # --- run OOVAR ---
         with open("oops.log", "a") as oops_log:

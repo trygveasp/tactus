@@ -23,7 +23,7 @@ class BatorFromConfig(Bator):
         Bator (_type_): _description_
     """
 
-    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA"):
+    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA", macros=None):
 
         basetime = as_datetime(config["general.times.basetime"])
         nbpools = config.get("da.nbpool", 12)
@@ -33,6 +33,8 @@ class BatorFromConfig(Bator):
         domain = RotLambertDomainFromConfig(config)
         stations = config.get("da.gpssol_stations", [])
         fmanager = FileManager(config)
+        if macros is None:
+            macros = config.get("macros", None)
 
         Bator.__init__(
             self,
@@ -49,13 +51,14 @@ class BatorFromConfig(Bator):
             redzone=redzone,
             canzone=canzone,
             stations=stations,
+            macros=macros
         )
 
 
 class ObsConvertFromConfig(ObsConvert):
     """ObsConvert object from a configuration object"""
 
-    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA"):
+    def __init__(self, config, wdir, obstype, local_name, odb_base="ECMA", macros=None):
         basetime = as_datetime(config["general.times.basetime"])
         nbpools = config.get("da.nbpool", 12)
         odb1_env = config.get("da.bator.odb1_env", {})
@@ -64,6 +67,8 @@ class ObsConvertFromConfig(ObsConvert):
         domain = RotLambertDomainFromConfig(config)
         stations = config.get("da.gpssol_stations", [])
         fmanager = FileManager(config)
+        if macros is None:
+            macros = config.get("macros", None)
 
         ObsConvert.__init__(
             self,
@@ -79,7 +84,8 @@ class ObsConvertFromConfig(ObsConvert):
             domain=domain,
             redzone=redzone,
             canzone=canzone,
-            stations=stations
+            stations=stations,
+            macros=macros
         )
 
 

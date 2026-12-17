@@ -15,7 +15,7 @@ from ..logs import logger
 from ..namelist import NamelistGenerator
 from ..obs_utils import Observations, odb_io_env
 from ..os_utils import tactusmakedirs
-from .base import Task
+from .base import Task, ObsConvertFromConfig
 from .batch import BatchJob
 
 
@@ -394,3 +394,41 @@ class OdbIngestionTask(Task):
             lat1,
             lon1,
         )
+
+
+class ObsconvertNew(Task):
+    """Run OBSCONVERT for SYNOP observations to produce an ECMA ODB subbase."""
+
+    def __execute__(self):
+        da_const_dir = self.platform.get_platform_value("da_const_dir")
+        obstype = self.config.get("task.args.obstype", "")
+        local_name = self.config.get("task.args.local_name", "")
+
+        obstype = "synop2"
+        local_name = "local_synop"
+
+        output_data = f"{self.wrk}/ECMA.{obstype}"
+        obsconvert_binary = self.get_binary("obsconvert.x")
+        ioassign_binary = self.get_binary("IOASSIGN")
+
+        # TODO: externalise this
+        # Fetch static input data
+        input_definition = ConfigPaths.path_from_subpath(
+            self.platform.substitute("@CYCLE@/obs_process.json")
+        )
+        logger.info("Read data spec from: {}", input_definition)
+        self.platform.add_macro(
+            {
+                "ODBCONVERTER": "obsconvert",
+                "DA_CONST_DIR": da_const_dir
+            }
+        )
+        with open(input_definition, "r", encoding="utf-8") as f:
+            input_data = json.load(f)
+
+        macros = self.platform.macros.copy()
+        obsconv = ObsConvertFromConfig(
+            self.config, self.wdir, obstype, local_name, macros=macros)
+        obsconv.create_ioassign("create_ioassign", ioassign_binary)
+        obsconv.run(obsconvert_binary, input_data)
+        obsconv.archive(output_data)

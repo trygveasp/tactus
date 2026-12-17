@@ -1,3 +1,4 @@
+from logging import config
 import os
 
 import pytest
@@ -191,6 +192,7 @@ def test_bator(
     print(config["da"])
     print(config["da.odb1_env"])
 
+    odb1_env = config["da.odb1_env"]
     wdir = f"{tmpdir}/bator_test"
     os.makedirs(wdir, exist_ok=True)
     bator = BatorFromConfig(config, wdir, "synop", "local_synop")
@@ -204,7 +206,8 @@ def test_bator(
 
     basetime = as_datetime(config["general"]["times"]["basetime"])
     bator2 = Odb1BaseFromFiles(
-        odb_dir=output_data,
+        odb1_env,
+        wdir=output_data,
         odb_base="ECMA.synop",
         basetime=basetime,
         npools=2,
@@ -233,3 +236,33 @@ def test_bator(
     merged_ecma.merge_bases(
         [bator2], binaries, window_shift=window_shift, window_len=window_len
     )
+
+    macros = config["macros.select.default"]
+   
+    wdir = f"{tmpdir}/merged_ecma_test"
+    ecma = Odb1BaseFromFiles(
+        odb1_env,
+        wdir,
+        "ECMA",
+        basetime=basetime,
+        npools=npools,
+        fmanager=fmanager,
+        macros=macros
+    )
+
+    # Copy the merged ECMA to CCMA
+    ccma_dir = f"{tmpdir}/odb_ccma/"
+    ecma.archive(f"{ccma_dir}/CCMA")
+
+    wdir = f"{tmpdir}/odb_ccma"
+    ecma = Odb1BaseFromFiles(
+        odb1_env,
+        wdir,
+        "CCMA",
+        basetime=basetime,
+        npools=npools,
+        fmanager=fmanager,
+        macros=macros
+    )
+
+    # Run MASTERODB
